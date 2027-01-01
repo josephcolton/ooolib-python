@@ -20,6 +20,8 @@
 - Calc sheet names that spreadsheet programs do not accept are adjusted in the file, such as `a/b` to `a_b`, instead of being replaced completely
 - Exporting a Writer document that ends with a page break no longer affects content added afterwards
 - Tabs in Calc cells are no longer dropped by LibreOffice, which joined the words around them
+- Calc number and date formats work on cells with a named style, such as "Good"
+- Draw and Impress accept `Decimal`, `Fraction`, and numpy numbers for sizes and rotation
 - `getBounds()` works on lines, polylines, and connectors
 
 ### Changed

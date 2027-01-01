@@ -200,7 +200,7 @@ Dates without a time (`datetime.date`) are shown as `YYYY-MM-DD` unless another 
 
 ### Predefined Named Styles
 
-Named styles override any individually set style properties on that cell.
+Named styles override any individually set style properties on that cell, except number and date formats.
 
 ```python
 doc.content.activeTable.setCellStyle(row, col, "Style Name")

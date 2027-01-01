@@ -9,6 +9,7 @@
 # Import python modules
 import hashlib
 import math
+import numbers
 import os
 
 # Import ooolib-python modules
@@ -378,8 +379,9 @@ def formatFontSize(fontsize):
 
 def checkRotation(rotation):
     if rotation is None: return None
-    if isinstance(rotation, bool) or not isinstance(rotation, (int, float)):
+    if isinstance(rotation, bool) or not isinstance(rotation, numbers.Number):
         raise TypeError("rotation must be a number of degrees, not %r" % (rotation,))
+    if not isinstance(rotation, (int, float)): rotation = float(rotation) # Decimal, numpy, ...
     rotation = rotation % 360
     if rotation == 0: return None
     return rotation

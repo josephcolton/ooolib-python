@@ -8,6 +8,7 @@
 
 # Import python modules
 import decimal
+import fractions
 import struct
 import unittest
 import xml.etree.ElementTree as ElementTree
@@ -95,6 +96,7 @@ class UnitsTest(unittest.TestCase):
         self.assertEqual(ooolibUnits.formatLength("30mm", "in"), "30mm")
         self.assertEqual(ooolibUnits.formatLength("2.50", "cm"), "2.5cm")
         self.assertEqual(ooolibUnits.formatLength(decimal.Decimal("1.5"), "in"), "1.5in")
+        self.assertEqual(ooolibUnits.formatLength(fractions.Fraction(1, 2), "in"), "0.5in")
         self.assertIsNone(ooolibUnits.formatLength(None, "in"))
         self.assertRaises(TypeError, ooolibUnits.formatLength, True, "in")
 

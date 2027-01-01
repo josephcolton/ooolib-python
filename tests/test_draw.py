@@ -8,6 +8,7 @@
 read it back with ooolib.openDocument() to check the result."""
 
 # Import python modules
+import decimal
 import re
 import unittest
 import zipfile
@@ -384,6 +385,13 @@ class ConnectorPageTest(helpers.DocumentTestCase):
         box, other = page.addRectangle(1, 1, 1, 1), page.addRectangle(4, 3, 1, 1)
         page.addConnector(box, other, startside="right", endside="left")
         self.assertIn('svg:viewBox="0 0 2000 2000"', page.pageObject().toString())
+
+
+class RotationTypeTest(unittest.TestCase):
+    def test_other_numbers(self):
+        page = ooolib.Draw().content.activePage
+        self.assertEqual(page.addRectangle(1, 1, 1, 1, rotation=decimal.Decimal("30.5")).getRotation(), 30.5)
+        self.assertRaises(TypeError, page.addRectangle, 1, 1, 1, 1, rotation="30")
 
 
 class BoundsTest(unittest.TestCase):

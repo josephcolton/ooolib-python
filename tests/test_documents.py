@@ -281,6 +281,22 @@ class CalcTest(helpers.DocumentTestCase):
         self.assertIn('<number:text>Month </number:text>'
                       '<number:month number:style="long" number:textual="true"/>', styles[1])
 
+    def test_formats_with_named_styles(self):
+        for row in (1, 2):
+            self.table.setCellFloat(row, 1, 5)
+            self.table.setCellStyle(row, 1, "Accent 1")
+            self.table.setCellCurrencyFormat(row, 1)
+        self.table.setCellDate(3, 1, datetime.date(2026, 1, 2))
+        self.table.setCellStyle(3, 1, "Good")
+        self.table.setCellText(4, 1, "x")
+        self.table.setCellStyle(4, 1, "Good")
+        content = self.exportContent("named.ods")
+        styles = re.findall(r'<style:style style:name="(ce\d+)" style:family="table-cell" '
+                            r'style:parent-style-name="(\w+)" style:data-style-name="N\d+"/>', content)
+        self.assertEqual([parent for (name, parent) in styles], ["Accent_20_1", "Good"])
+        self.assertEqual(re.findall(r'<table:table-cell table:style-name="(\w+)"', content),
+                         [styles[0][0], styles[0][0], styles[1][0], "Good"])
+
     def test_dates_without_time_are_shown_without_time(self):
         self.table.setCellDate(1, 1, datetime.date(2026, 1, 2))
         self.table.setCellBold(1, 1)

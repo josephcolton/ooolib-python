@@ -314,7 +314,14 @@ class AutomaticStyles:
     def getCellStyle(self, cellData=None):
         # Return manual styles
         manualStyle = self.extractData(cellData, "manualStyle", None)
-        if manualStyle != None: return manualStyle
+        if manualStyle != None:
+            cellFormat = self.extractData(cellData, "format")
+            if cellFormat == None: return manualStyle
+            # A style based on the manual one adds the number or date format
+            index = ("cell", manualStyle, cellFormat)
+            if not index in self.styleObjects:
+                self.styleObjects[index] = self.createCellStyle({"format": cellFormat}, manualStyle)
+            return self.styleObjects[index]
         # Build index based on contents of cellData
         index = ("cell",
                  self.extractData(cellData, "bold"),
@@ -333,7 +340,7 @@ class AutomaticStyles:
         # Return object
         return self.styleObjects[index]
 
-    def createCellStyle(self, cellData=None):
+    def createCellStyle(self, cellData=None, parentStyle="Default"):
         # The data style must come before the cell style that uses it
         cellFormat = self.extractData(cellData, "format")
         dataName = None
@@ -345,7 +352,7 @@ class AutomaticStyles:
         styleObject = self.officeAutomaticStyles.addChild(ooolibXML.Element("style:style"))
         styleObject.setAttribute("style:name", cellName)
         styleObject.setAttribute("style:family", "table-cell")
-        styleObject.setAttribute("style:parent-style-name", "Default")
+        styleObject.setAttribute("style:parent-style-name", parentStyle)
         if dataName != None: styleObject.setAttribute("style:data-style-name", dataName)
         # Initialize properties variables to None
         styleObjectProp = None     # style:text-properties

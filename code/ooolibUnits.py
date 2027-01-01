@@ -7,6 +7,7 @@
 #################################################################################
 
 # Import python modules
+import numbers
 import re
 
 ###########################
@@ -64,8 +65,8 @@ def formatLength(value, unit="in"):
     if value is None: return None
     if isinstance(value, bool):
         raise TypeError("Length must be a number or string, not %r" % value)
-    if isinstance(value, (int, float)):
-        return formatNumber(value) + unit
+    if isinstance(value, numbers.Number): # Includes Decimal, Fraction, and numpy numbers
+        return formatNumber(float(value)) + unit
     parsed = parseLength(value)
     if parsed is not None and parsed[1] == "": return formatNumber(parsed[0]) + unit
     return str(value)
