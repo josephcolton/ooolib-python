@@ -15,6 +15,7 @@ import math
 # Import ooolib-python modules
 import ooolibCalcFormats
 import ooolibGlobal
+import ooolibUnits
 import ooolibXML
 
 ##############################
@@ -115,6 +116,9 @@ class Content:
         #self.officeSpreadsheet.addChild(ooolibXML.Element("table:named-expressions"))
 
     def addTable(self, name=None):
+        if name is None:
+            name = self.global_object.getUnusedName("Sheet%d", "tableSheetNumber",
+                                                    [table.getTableName() for table in self.internal_tables])
         table = ContentTable(self.global_object, name)
         self.internal_tables.append(table)
         self.activeTable = table
@@ -240,7 +244,9 @@ class AutomaticStyles:
         styleObjectProp = styleObject.addChild(ooolibXML.Element("style:table-row-properties"))
         styleObjectProp.setAttribute("style:row-height", height)
         styleObjectProp.setAttribute("fo:break-before", "auto")
-        # styleObjectProp.setAttribute("style:use-optimal-row-height", "true")
+        # Rows without a chosen height grow to fit large fonts and several lines of text
+        optimal = "true" if self.extractData(rowData, "height") == None else "false"
+        styleObjectProp.setAttribute("style:use-optimal-row-height", optimal)
         # Save style object
         self.styleObjects[rowName] = styleObject
         # Return style name
@@ -466,7 +472,7 @@ class ContentTable:
         if not index in self.tableStyles:
             self.tableStyles[index] = {}
         # Set attribute
-        self.tableStyles[index]["width"] = width
+        self.tableStyles[index]["width"] = ooolibUnits.formatLength(width) # Numbers are inches
         # Make sure the column is written even if it has no cells
         if (col > self.columnCount): self.columnCount = col
 
@@ -490,7 +496,7 @@ class ContentTable:
         if not index in self.tableStyles:
             self.tableStyles[index] = {}
         # Set attribute
-        self.tableStyles[index]["height"] = height
+        self.tableStyles[index]["height"] = ooolibUnits.formatLength(height) # Numbers are inches
         # Make sure the row is written even if it has no cells
         if (row > self.rowCount): self.rowCount = row
 
@@ -552,6 +558,8 @@ class ContentTable:
 
     # Set Manual Styles
     def setCellStyle(self, row, col, value=None):
+        # Spaces are encoded in style names ("Heading 1" is stored as "Heading_20_1")
+        if value: value = value.replace(" ", "_20_")
         self.__updateCellStyleValue(row, col, "manualStyle", value)
 
     # Standard cell properties
@@ -598,7 +606,7 @@ class ContentTable:
 
     # Font sizes
     def setCellFontSize(self, row, col, value=None):
-        self.__updateCellStyleValue(row, col, "fontsize", value)
+        self.__updateCellStyleValue(row, col, "fontsize", ooolibUnits.formatLength(value, "pt")) # Numbers are points
 
     # Text Alignment
     def setCellVerticalAlign(self, row, col, value=None):

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Calc rows grow to fit large fonts and several lines of text, unless a row height is set
+- Line breaks in Calc cells are shown instead of running the lines together
+- Numbers work as sizes in Calc and Writer: inches for widths, heights, indents, and spacing, and points for fonts
+- An error while exporting no longer damages a file that already exists
+- Automatic sheet, page, and slide names skip names already in use
+- `openDocument()` no longer returns the text of Writer text boxes twice, or includes comments, deleted text, and image descriptions
+- Calc document settings are named, as the file format requires
+
 ## 1.1.1 - 2027-01-01
 
 ### Added

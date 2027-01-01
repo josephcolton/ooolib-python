@@ -9,8 +9,10 @@
 # Import python modules
 import datetime
 import decimal
+import io
 import re
 import unittest
+import zipfile
 
 # Import test helpers (also puts code/ on the path)
 import helpers
@@ -38,6 +40,28 @@ class AllDocumentsTest(helpers.DocumentTestCase):
                 second = self.export(doc, "second" + extension)
                 self.assertEqual(self.readZipString(first, "content.xml"),
                                  self.readZipString(second, "content.xml"))
+
+    def test_export_to_file_object(self):
+        output = io.BytesIO()
+        ooolib.Writer().export(output)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.namelist()[0], "mimetype")
+
+    def test_failed_export_keeps_existing_file(self):
+        doc = ooolib.Draw()
+        filename = self.export(doc, "keep.odg")
+        doc.content.activePage.addRectangle("wide", 1, 1, 1, rotation=10)
+        self.assertRaises(ValueError, doc.export, filename)
+        self.assertValidODF(filename)
+
+    def test_automatic_names_are_unique(self):
+        calc, draw, impress = ooolib.Calc(), ooolib.Draw(), ooolib.Impress()
+        calc.content.addTable("Sheet2")
+        draw.content.addPage("page2")
+        impress.content.addSlide("Slide2")
+        self.assertEqual(calc.content.addTable().getTableName(), "Sheet3")
+        self.assertEqual(draw.content.addPage().getPageName(), "page3")
+        self.assertEqual(impress.content.addSlide().getSlideName(), "Slide3")
 
     def test_metadata_with_special_characters(self):
         for documentClass, extension, documentType in DOCUMENT_TYPES:
@@ -78,6 +102,34 @@ class CalcTest(helpers.DocumentTestCase):
         self.table.setCellText(3, 1, "Tom & <Jerry>")
         filename = self.export(self.doc, "text.ods")
         self.assertEqual(ooolib.openDocument(filename).getText(), "a\tb\n  two  spaces\nTom & <Jerry>")
+
+    def test_lines_in_cells_are_paragraphs(self):
+        self.table.setCellText(1, 1, "one\ntwo & <three>")
+        filename = self.export(self.doc, "lines.ods")
+        self.assertIn("<text:p>one</text:p><text:p>two &amp; &lt;three&gt;</text:p>",
+                      self.readZipString(filename, "content.xml"))
+        self.assertEqual(ooolib.openDocument(filename).getText(), "one\ntwo & <three>")
+
+    def test_only_rows_with_a_height_are_fixed(self):
+        self.table.setCellText(1, 1, "x")
+        self.table.setRowHeight(2, "1in")
+        content = self.exportContent("rows.ods")
+        self.assertIn('style:row-height="0.178in" fo:break-before="auto" style:use-optimal-row-height="true"', content)
+        self.assertIn('style:row-height="1in" fo:break-before="auto" style:use-optimal-row-height="false"', content)
+
+    def test_numbers_as_sizes(self):
+        self.table.setColumnWidth(1, 2.5)
+        self.table.setRowHeight(1, 1)
+        self.table.setCellFontSize(1, 1, 14)
+        self.table.setCellText(1, 1, "x")
+        content = self.exportContent("sizes.ods")
+        for attribute in ('style:column-width="2.5in"', 'style:row-height="1in"', 'fo:font-size="14pt"'):
+            self.assertIn(attribute, content)
+
+    def test_style_names_are_encoded(self):
+        self.table.setCellText(1, 1, "x")
+        self.table.setCellStyle(1, 1, "Heading 1")
+        self.assertIn('table:style-name="Heading_20_1"', self.exportContent("style.ods"))
 
     def test_dates(self):
         self.table.setCellDate(1, 1, datetime.date(2026, 1, 2))
@@ -370,6 +422,34 @@ class WriterTest(helpers.DocumentTestCase):
         self.assertRaises(ValueError, doc.styles.setPageOrientation, "sideways")
         self.assertRaises(ValueError, doc.styles.setPageMargins, "1in", left="-1in")
         self.assertEqual(doc.styles.getPageSize(), ("8.5in", "11in"))
+
+    def test_numbers_as_sizes(self):
+        doc = ooolib.Writer()
+        doc.styles.setDefaultFont(fontsize=11)
+        doc.content.addParagraph("x", fontsize=14, indent=0.5, spaceBefore=0.1, spaceAfter=0.2)
+        doc.content.addTable([["A"]], padding=0.05)
+        filename = self.export(doc, "sizes.odt")
+        content = self.readZipString(filename, "content.xml")
+        for attribute in ('fo:font-size="14pt"', 'fo:margin-left="0.5in"', 'fo:margin-top="0.1in"',
+                          'fo:margin-bottom="0.2in"', 'fo:padding="0.05in"'):
+            self.assertIn(attribute, content)
+        self.assertIn('fo:font-size="11pt"', self.readZipString(filename, "styles.xml"))
+
+    def test_reading_comments_notes_and_text_boxes(self):
+        doc = ooolib.Writer()
+        doc.content.addParagraph("MARK")
+        original = self.export(doc, "original.odt")
+        body = ('<text:tracked-changes><text:p>deleted</text:p></text:tracked-changes><text:p>A'
+                '<office:annotation><text:p>comment</text:p></office:annotation>B'
+                '<text:note><text:note-body><text:p>footnote</text:p></text:note-body></text:note>C'
+                '<draw:frame><draw:text-box><text:p>box</text:p></draw:text-box><svg:desc>alt</svg:desc></draw:frame>'
+                '</text:p>')
+        filename = self.path("edited.odt")
+        with zipfile.ZipFile(original) as source, zipfile.ZipFile(filename, "w") as target:
+            for name in source.namelist():
+                data = source.read(name).decode("UTF-8")
+                target.writestr(name, data.replace('<text:p text:style-name="Standard">MARK</text:p>', body))
+        self.assertEqual(ooolib.openDocument(filename).getText(), "ABC\nfootnote\nbox")
 
     def test_page_breaks(self):
         doc = ooolib.Writer()

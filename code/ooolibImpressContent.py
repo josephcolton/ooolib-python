@@ -82,6 +82,9 @@ class Content:
 
         layout: "title-content" (title and content areas), "title" (title only),
         or "blank" (no title or content areas, for shapes and images)."""
+        if name is None:
+            name = self.global_object.getUnusedName("Slide%d", "impSlideNumber",
+                                                    [slide.getSlideName() for slide in self.internal_slides])
         slide = ContentSlide(self.global_object, name, layout)
         self.internal_slides.append(slide)
         self.activeSlide = slide

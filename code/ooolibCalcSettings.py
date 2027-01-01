@@ -31,6 +31,7 @@ class Settings:
         # Office Settings
         self.settings = self.documentSettings.addChild(ooolibXML.Element("office:settings"))
         configSet = self.settings.addChild(ooolibXML.Element("config:config-item-set"))
+        configSet.setAttribute("config:name", "ooo:configuration-settings")
         self.addConfigItem(configSet, "AllowPrintJobCancel", "boolean", "true")
         self.addConfigItem(configSet, "ApplyUserData", "boolean", "true")
         self.addConfigItem(configSet, "AutoCalculate", "boolean", "true")

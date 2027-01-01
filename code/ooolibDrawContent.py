@@ -66,6 +66,9 @@ class Content:
         self.activePage = self.addPage()
 
     def addPage(self, name=None):
+        if name is None:
+            name = self.global_object.getUnusedName("page%d", "drawPageNumber",
+                                                    [page.getPageName() for page in self.internal_pages])
         page = ContentPage(self.global_object, name)
         self.internal_pages.append(page)
         self.activePage = page

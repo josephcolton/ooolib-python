@@ -20,26 +20,32 @@ class SaveFile:
     """
     def __init__(self, filename):
         self.filename = filename
-        self.zipArchive = zipfile.ZipFile(self.filename, "w")
+        # Files are kept until close(), so an error while building a document
+        # does not damage a file that already exists
+        self.files = []
         
     def insertFileString(self, filename, string):
         string = string.encode("UTF-8")
         # ODF requires the mimetype file to be stored uncompressed
         if filename == "mimetype":
-            self.zipArchive.writestr(filename, string, zipfile.ZIP_STORED)
+            self.files.append((filename, string, zipfile.ZIP_STORED))
         else:
-            self.zipArchive.writestr(filename, string, zipfile.ZIP_DEFLATED)
+            self.files.append((filename, string, zipfile.ZIP_DEFLATED))
 
     def insertFileBytes(self, filename, data, compress=True):
         # Already compressed files (PNG, JPEG, GIF) are stored as they are
         if compress:
-            self.zipArchive.writestr(filename, data, zipfile.ZIP_DEFLATED)
+            self.files.append((filename, data, zipfile.ZIP_DEFLATED))
         else:
-            self.zipArchive.writestr(filename, data, zipfile.ZIP_STORED)
+            self.files.append((filename, data, zipfile.ZIP_STORED))
 
     def close(self):
-        self.zipArchive.close()
-        
+        """Write the zip file."""
+        with zipfile.ZipFile(self.filename, "w") as zipArchive:
+            for filename, data, compression in self.files:
+                zipArchive.writestr(filename, data, compression)
+        self.files = []
+
 class ReadFile:
     """ReadFile - Open Document Format (ODF) File Interface
 

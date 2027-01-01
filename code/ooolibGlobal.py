@@ -48,6 +48,12 @@ class Global:
         self.setGlobalInt(name, value + incValue) # Increment saved value
         return value                              # Return old value
 
+    def getUnusedName(self, template, counterName, usedNames):
+        """Return a name such as "Sheet2" from a counter, skipping names already used."""
+        while True:
+            name = template % self.incrementGlobalInt(counterName)
+            if name not in usedNames: return name
+
     ##################
     # Global Strings #
     ##################

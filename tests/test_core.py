@@ -145,6 +145,15 @@ class FileTest(helpers.DocumentTestCase):
         self.assertTrue(readFile.hasFile("mimetype"))
         readFile.close()
 
+    def test_nothing_is_written_before_close(self):
+        filename = self.path("test.zip")
+        with open(filename, "w") as existing:
+            existing.write("keep me")
+        saveFile = ooolibFile.SaveFile(filename)
+        saveFile.insertFileString("hello.txt", "Hello")
+        with open(filename) as existing:
+            self.assertEqual(existing.read(), "keep me")
+
 
 if __name__ == "__main__":
     unittest.main()

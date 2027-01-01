@@ -106,12 +106,21 @@ def rawElementText(element):
             parts.append(KEPT_TAB)
         elif tag == q("text:line-break"):
             parts.append(KEPT_BREAK)
-        elif tag in (q("office:annotation"), q("text:note")):
-            pass # Skip comments and footnote bodies
+        elif tag in (q("office:annotation"), q("text:note")) or localName(tag) in SHAPE_TYPES:
+            pass # Skip comments, footnote bodies, and text boxes (they have their own paragraphs)
         else:
             parts.append(rawElementText(child))
         parts.append(collapseWhitespace(child.tail))
     return "".join(parts)
+
+def iterBodyParagraphs(element):
+    """Yield every paragraph below element, in document order, including paragraphs
+    inside footnotes and text boxes but not comments or deleted text."""
+    for child in element:
+        if child.tag in (q("office:annotation"), q("text:tracked-changes")): continue
+        if child.tag in PARAGRAPH_TAGS: yield child
+        for paragraph in iterBodyParagraphs(child):
+            yield paragraph
 
 def paragraphTexts(element):
     """Return the text of every paragraph below element, in document order.
@@ -584,13 +593,14 @@ class Document:
         """Return all text in the document.
 
         For drawings and presentations this is the text of each page's shapes;
-        for other documents it is every paragraph in the document body."""
+        for other documents it is every paragraph in the document body,
+        without comments and deleted text."""
         if self.pages:
             return "\n".join([page.getText() for page in self.pages if page.getText()])
         if self.contentRoot is None: return ""
         body = self.contentRoot.find(q("office:body"))
         if body is None: return ""
-        texts = [elementText(p) for p in body.iter() if p.tag in PARAGRAPH_TAGS]
+        texts = [elementText(p) for p in iterBodyParagraphs(body)]
         return "\n".join(texts)
 
     def toDict(self):

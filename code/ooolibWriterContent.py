@@ -307,7 +307,7 @@ class Content:
         for inches in widths:
             column = tableElement.addChild(ooolibXML.Element("table:table-column"))
             column.setAttribute("table:style-name", self.automaticStylesInstance.getColumnStyle(inches))
-        table = Table(self, tableElement, columns, border, padding)
+        table = Table(self, tableElement, columns, border, ooolibUnits.formatLength(padding))
         for rowNumber, row in enumerate(data or []):
             table.addRow(row, header=rowNumber < headerRows, **formatting)
         return table
@@ -661,13 +661,13 @@ class AutomaticStyles:
                 paraProp.setAttribute("fo:text-align", ALIGNMENTS.get(str(align).lower(), "start"))
             indent = self.extractData(paraData, "indent")
             if indent is not None:
-                paraProp.setAttribute("fo:margin-left", indent)
+                paraProp.setAttribute("fo:margin-left", ooolibUnits.formatLength(indent))
             spaceBefore = self.extractData(paraData, "spaceBefore")
             if spaceBefore is not None:
-                paraProp.setAttribute("fo:margin-top", spaceBefore)
+                paraProp.setAttribute("fo:margin-top", ooolibUnits.formatLength(spaceBefore))
             spaceAfter = self.extractData(paraData, "spaceAfter")
             if spaceAfter is not None:
-                paraProp.setAttribute("fo:margin-bottom", spaceAfter)
+                paraProp.setAttribute("fo:margin-bottom", ooolibUnits.formatLength(spaceAfter))
             if self.extractData(paraData, "keepWithNext"):
                 paraProp.setAttribute("fo:keep-with-next", "always")
             if self.extractData(paraData, "pageBreakBefore"):
@@ -691,7 +691,7 @@ class AutomaticStyles:
             textProp.setAttribute("style:text-underline-style", "solid")
             textProp.setAttribute("style:text-underline-width", "auto")
             textProp.setAttribute("style:text-underline-color", "font-color")
-        fontsize = self.extractData(data, "fontsize")
+        fontsize = ooolibUnits.formatLength(self.extractData(data, "fontsize"), "pt")
         if fontsize is not None:
             textProp.setAttribute("fo:font-size", fontsize)
             textProp.setAttribute("style:font-size-asian", fontsize)

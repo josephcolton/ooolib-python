@@ -102,6 +102,23 @@ class LibreOfficeTest(helpers.DocumentTestCase):
         with open(self.convert(self.export(doc, "formats.ods"), "csv", shown), encoding="UTF-8") as csvFile:
             self.assertEqual(csvFile.read().split("\n"), ["25%", "-$5", "2026-01-02", "2026-1-2 15:04:05", "50%", ""])
 
+    def test_calc_rows_grow_to_fit(self):
+        doc = ooolib.Calc()
+        table = doc.content.activeTable
+        table.setCellText(1, 1, "Large")
+        table.setCellFontSize(1, 1, "24pt")
+        table.setCellText(2, 1, "one\ntwo\nthree")
+        table.setCellText(3, 1, "fixed")
+        table.setRowHeight(3, "1in")
+        content = self.readZipString(self.convert(self.export(doc, "rows.ods"), "ods"), "content.xml")
+        heights = dict(re.findall(r'<style:style style:name="(\w+)" style:family="table-row">'
+                                  r'<style:table-row-properties style:row-height="([^"]+)"', content))
+        rows = [ooolib.convertLength(heights[name])
+                for name in re.findall(r'<table:table-row table:style-name="(\w+)"', content)[:3]]
+        self.assertGreater(rows[0], 0.33) # 24pt
+        self.assertGreater(rows[1], 0.41) # Three lines of 10pt
+        self.assertAlmostEqual(rows[2], 1, places=2)
+
     def test_calc_formulas_use_wildcards(self):
         doc = ooolib.Calc()
         table = doc.content.activeTable

@@ -227,6 +227,7 @@ class Styles:
         if fontname is not None:
             self.defaultTextProp.setAttribute("style:font-name", self.fontFaces.addFont(fontname))
         if fontsize is not None:
+            fontsize = ooolibUnits.formatLength(fontsize, "pt") # Numbers are points
             self.defaultTextProp.setAttribute("fo:font-size", fontsize)
             self.defaultTextProp.setAttribute("style:font-size-asian", fontsize)
             self.defaultTextProp.setAttribute("style:font-size-complex", fontsize)

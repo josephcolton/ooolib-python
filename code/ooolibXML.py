@@ -305,8 +305,9 @@ class Element:
         if styleName: child.setAttribute("table:style-name", styleName)
         child.setAttribute("office:value-type", "string")
         child.setAttribute("calcext:value-type", "string")
-        # Display text
-        child.addChild(Element("text:p", value))
+        # Display text. Spreadsheets need a paragraph for each line, they ignore text:line-break
+        for line in value.split("<text:line-break/>"):
+            child.addChild(Element("text:p", line))
         return child
 
     def addTableCellDate(self, value, styleName=None):
