@@ -735,9 +735,10 @@ class ContentTable:
 
     def setCellText(self, row, col, text):
         self.createCellCount(row, col) # Update cell count
+        plainText = "" if text is None else str(text)
         text = self.escapeText(text)   # Escape text to make it clean
         tableIndex = (row, col)
-        cellContents = ("string", text)
+        cellContents = ("string", text, plainText)
         self.tableData[tableIndex] = cellContents
         self.updateMaximums(row, col)
 
@@ -801,7 +802,7 @@ class ContentTable:
                             cell.setAttribute("calcext:value-type", valueType)
                     if (cellType == "string"):
                         cellValue = cellContents[1]
-                        tableRow.addTableCellString(cellValue, cellStyleName)
+                        tableRow.addTableCellString(cellValue, cellStyleName, cellContents[2])
                     if (cellType == "date"):
                         cellValue = cellContents[1]
                         if not isinstance(cellValue, datetime.datetime):

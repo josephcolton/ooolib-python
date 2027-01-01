@@ -32,6 +32,8 @@ def escapeAttribute(value):
     value = escapeText(value)
     value = value.replace('"', "&quot;")
     value = value.replace("'", "&apos;")
+    # Without this, tabs and line breaks in attributes are read back as spaces
+    value = value.replace("\t", "&#9;").replace("\n", "&#10;").replace("\r", "&#13;")
     return value
 
 def escapeParagraphText(text):
@@ -302,11 +304,16 @@ class Element:
         child.addChild(Element("text:p", value))
         return child
 
-    def addTableCellString(self, value, styleName=None):
+    def addTableCellString(self, value, styleName=None, plainText=None):
+        """Add a cell holding value, which is already escaped. plainText is the same text
+        before it was escaped."""
         child = self.addChild(Element("table:table-cell"))
         if styleName: child.setAttribute("table:style-name", styleName)
         child.setAttribute("office:value-type", "string")
         child.setAttribute("calcext:value-type", "string")
+        # LibreOffice Calc drops text:tab, and takes the text from this attribute instead
+        if plainText is not None and "\t" in plainText:
+            child.setAttribute("office:string-value", plainText.replace("\r\n", "\n").replace("\r", "\n"))
         # Display text. Spreadsheets need a paragraph for each line, they ignore text:line-break
         for line in value.split("<text:line-break/>"):
             child.addChild(Element("text:p", line))

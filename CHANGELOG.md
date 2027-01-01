@@ -19,6 +19,7 @@
 - Colors may be written as `"#f00"` or `"ff0000"`, which used to be shown as black
 - Calc sheet names that spreadsheet programs do not accept are adjusted in the file, such as `a/b` to `a_b`, instead of being replaced completely
 - Exporting a Writer document that ends with a page break no longer affects content added afterwards
+- Tabs in Calc cells are no longer dropped by LibreOffice, which joined the words around them
 - `getBounds()` works on lines, polylines, and connectors
 
 ### Changed

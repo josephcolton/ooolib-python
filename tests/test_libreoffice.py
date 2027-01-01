@@ -119,6 +119,14 @@ class LibreOfficeTest(helpers.DocumentTestCase):
         self.assertGreater(rows[1], 0.41) # Three lines of 10pt
         self.assertAlmostEqual(rows[2], 1, places=2)
 
+    def test_calc_keeps_tabs_and_line_breaks(self):
+        texts = ["a\tb", "one\ttwo\nthree & <four>", "no tabs\nhere"]
+        doc = ooolib.Calc()
+        for row, text in enumerate(texts, start=1):
+            doc.content.activeTable.setCellText(row, 1, text)
+        resaved = ooolib.openDocument(self.convert(self.export(doc, "tabs.ods"), "ods"))
+        self.assertEqual(resaved.getText(), "\n".join(texts))
+
     def test_calc_formulas_use_wildcards(self):
         doc = ooolib.Calc()
         table = doc.content.activeTable

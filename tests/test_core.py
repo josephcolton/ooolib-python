@@ -10,6 +10,7 @@
 import decimal
 import struct
 import unittest
+import xml.etree.ElementTree as ElementTree
 
 # Import test helpers (also puts code/ on the path)
 import helpers
@@ -46,6 +47,11 @@ class XMLEscapingTest(unittest.TestCase):
         self.assertEqual(parent.toString(indent=True), "<a>\n <b>text</b>\n <c>\n  <d/>\n </c>\n</a>\n")
         parent.setText("mixed")
         self.assertEqual(parent.toString(indent=True), "<a>mixed<b>text</b><c><d/></c></a>\n")
+
+    def test_attributes_keep_tabs_and_line_breaks(self):
+        text = "a\tb\nc"
+        element = ooolibXML.Element("a").setAttribute("b", text)
+        self.assertEqual(ElementTree.fromstring(element.toString()).get("b"), text)
 
     def test_attributes_are_escaped(self):
         element = ooolibXML.Element("draw:page")
