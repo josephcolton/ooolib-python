@@ -14,6 +14,7 @@
 - Files follow the OpenDocument 1.3 schema more closely: the order of Calc cell style properties, quoted text in date formats, connector view boxes, slide title and content styles, and Writer tables without rows
 - `openDocument()` reads more of what other programs write: images in the `media/` folder that Microsoft Office uses, image links that start with `./`, shapes with hyperlinks, and files without a `mimetype`
 - `openDocument()` reports slide tables and charts as `"table"` and `"object"` instead of `"image"`, and works out the position of shapes that are moved before they are rotated
+- `openDocument()` reads the position and rotation of rotated shapes that LibreOffice saved with a tiny rounding error
 - `getText()` leaves out earlier cell values from Calc change tracking and pronunciation guides
 - Writer tables and runs accept generators, such as `table.addRow(map(str, values))`, which used to give empty rows
 - Colors may be written as `"#f00"` or `"ff0000"`, which used to be shown as black

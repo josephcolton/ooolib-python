@@ -185,6 +185,14 @@ class StyleSheet:
         return properties
 
 
+def isTinySkew(name, values):
+    """Return True for a skewX or skewY transform too small to see."""
+    if name not in ("skewX", "skewY"): return False
+    try:
+        return abs(float(values)) < 1e-6
+    except ValueError:
+        return False
+
 #########
 # Shape #
 #########
@@ -287,6 +295,8 @@ class Shape:
         """Read the rotation from draw:transform and work out the position the
         shape would have without rotation (the rotation is around its center)."""
         operations = re.findall(r"([a-zA-Z]+)\s*\(([^)]*)\)", self.transform)
+        # LibreOffice may add a skew that is only a rounding error, such as 1E-17
+        operations = [(name, values) for (name, values) in operations if not isTinySkew(name, values)]
         names = [name for (name, values) in operations]
         if not names or [name for name in names if name not in ("rotate", "translate")]:
             return # Only simple rotate/translate transforms are understood

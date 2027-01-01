@@ -455,6 +455,14 @@ class OtherProgramsTest(helpers.DocumentTestCase):
         self.assertIsNone(self.change(r'draw:transform="[^"]*"', 'draw:transform="translate()"')
                           .pages[0].getShape("Box").getBounds())
 
+    def test_tiny_skew(self):
+        original = ooolib.openDocument(self.original).pages[0].getShape("Box")
+        shape = self.change(r'draw:transform="', 'draw:transform="skewX (-4.8E-017) ').pages[0].getShape("Box")
+        self.assertEqual((shape.rotation, shape.getBounds()), (original.rotation, original.getBounds()))
+        # A skew that can be seen is still not understood
+        self.assertIsNone(self.change(r'draw:transform="', 'draw:transform="skewX (0.5) ')
+                          .pages[0].getShape("Box").rotation)
+
     def test_missing_mimetype(self):
         self.assertEqual(self.change("$^", "", skip=["mimetype"]).type, "graphics")
 
