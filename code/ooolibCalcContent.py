@@ -13,6 +13,7 @@ import decimal
 import math
 
 # Import ooolib-python modules
+import ooolibCalcFormats
 import ooolibGlobal
 import ooolibXML
 
@@ -105,11 +106,11 @@ class Content:
         ###############
         self.officeBody = self.documentContent.addChild(ooolibXML.Element("office:body"))
         self.officeSpreadsheet = self.officeBody.addChild(ooolibXML.Element("office:spreadsheet"))
-        calculationSettings = self.officeSpreadsheet.addChild(ooolibXML.Element("table:calculation-settings"))
+        self.calculationSettings = calculationSettings = ooolibXML.Element("table:calculation-settings")
         calculationSettings.setAttribute("table:automatic-find-labels", "false")
         calculationSettings.setAttribute("table:use-regular-expressions", "false")
         calculationSettings.setAttribute("table:use-wildcards", "true")
-        # Connect sheets here
+        # The settings and sheets are connected in buildTables
         # Connect named expressions here - After tables or Excel crashes
         #self.officeSpreadsheet.addChild(ooolibXML.Element("table:named-expressions"))
 
@@ -147,6 +148,8 @@ class Content:
 
     def buildTables(self):
         self.officeSpreadsheet.clearChildren()
+        # Settings come before the sheets
+        self.officeSpreadsheet.addChild(self.calculationSettings)
         for table in self.internal_tables:
             tableObject = table.tableObject()
             self.officeSpreadsheet.addChild(tableObject)
@@ -173,6 +176,7 @@ class AutomaticStyles:
         self.global_object.setGlobalInt("automaticStyleRow", 1)
         self.global_object.setGlobalInt("automaticStyleTable", 1)
         self.global_object.setGlobalInt("automaticStyleCell", 1)
+        self.global_object.setGlobalInt("automaticStyleData", 1)
 
     def extractData(self, data, name, default=None):
         # Return None if no data or missing key
@@ -272,6 +276,19 @@ class AutomaticStyles:
         return tableName
 
     #########################
+    # Automatic Data Styles #
+    #########################
+    def getDataStyle(self, cellFormat):
+        """Return the name of the data style for a cell format (see ooolibCalcFormats)."""
+        index = ("data", cellFormat)
+        if not index in self.styleObjects:
+            # N0 is the general number style in styles.xml
+            dataName = "N%d" % self.global_object.incrementGlobalInt("automaticStyleData")
+            ooolibCalcFormats.createDataStyle(self.officeAutomaticStyles, dataName, cellFormat)
+            self.styleObjects[index] = dataName
+        return self.styleObjects[index]
+
+    #########################
     # Automatic Cell Styles #
     #########################
     def getCellStyle(self, cellData=None):
@@ -287,7 +304,8 @@ class AutomaticStyles:
                  self.extractData(cellData, "bgcolor"),
                  self.extractData(cellData, "fontsize"),
                  self.extractData(cellData, "valign"),
-                 self.extractData(cellData, "halign")
+                 self.extractData(cellData, "halign"),
+                 self.extractData(cellData, "format")
                  )
         # Create entry if missing
         if not index in self.styleObjects:
@@ -296,6 +314,10 @@ class AutomaticStyles:
         return self.styleObjects[index]
 
     def createCellStyle(self, cellData=None):
+        # The data style must come before the cell style that uses it
+        cellFormat = self.extractData(cellData, "format")
+        dataName = None
+        if cellFormat != None: dataName = self.getDataStyle(cellFormat)
         # Get table number
         cellNum = self.global_object.incrementGlobalInt("automaticStyleCell")
         cellName = "ce%d" % cellNum
@@ -304,6 +326,7 @@ class AutomaticStyles:
         styleObject.setAttribute("style:name", cellName)
         styleObject.setAttribute("style:family", "table-cell")
         styleObject.setAttribute("style:parent-style-name", "Default")
+        if dataName != None: styleObject.setAttribute("style:data-style-name", dataName)
         # Initialize properties variables to None
         styleObjectProp = None     # style:text-properties
         styleObjectCellProp = None # style:table-cell-properties
@@ -444,6 +467,8 @@ class ContentTable:
             self.tableStyles[index] = {}
         # Set attribute
         self.tableStyles[index]["width"] = width
+        # Make sure the column is written even if it has no cells
+        if (col > self.columnCount): self.columnCount = col
 
     def getColumnStyle(self, col):
         index = ("column", col)
@@ -466,6 +491,8 @@ class ContentTable:
             self.tableStyles[index] = {}
         # Set attribute
         self.tableStyles[index]["height"] = height
+        # Make sure the row is written even if it has no cells
+        if (row > self.rowCount): self.rowCount = row
 
     def getRowStyle(self, row):
         index = ("row", row)
@@ -510,13 +537,15 @@ class ContentTable:
         # Make sure the cell is written even if it stays empty
         self.updateMaximums(row, col)
 
-    def getCellStyle(self, row, col):
+    def getCellStyle(self, row, col, defaultFormat=None):
         index = ("cell", row, col)
         # Return default if none have been created
         cellStyleName = self.global_object.getGlobalString("defaultCellStyle")
-        if not index in self.tableStyles: return cellStyleName
+        if not index in self.tableStyles and defaultFormat == None: return cellStyleName
         # Pass style dictionary to automatic styles
-        cellData = self.tableStyles[index]
+        cellData = self.tableStyles.get(index, {})
+        if defaultFormat != None and not "format" in cellData:
+            cellData = dict(cellData, format=defaultFormat)
         cellStyleName = self.automaticStylesInstance.getCellStyle(cellData)
         # Return created style
         return cellStyleName
@@ -534,6 +563,31 @@ class ContentTable:
 
     def setCellUnderline(self, row, col, value=True):
         self.__updateCellStyleValue(row, col, "underline", value)
+
+    # Number and date formats (a cell has one format, the last one set)
+    def setCellNumberFormat(self, row, col, decimals=2, thousands=False):
+        """Show a number with fixed decimal places, e.g. 1,234.50 with thousands=True."""
+        self.__updateCellStyleValue(row, col, "format", ooolibCalcFormats.numberFormat(decimals, thousands))
+
+    def setCellPercentFormat(self, row, col, decimals=2):
+        """Show a number as a percentage. The value 0.25 is shown as 25.00%."""
+        self.__updateCellStyleValue(row, col, "format", ooolibCalcFormats.percentFormat(decimals))
+
+    def setCellCurrencyFormat(self, row, col, symbol="$", decimals=2, thousands=True, symbolAfter=False):
+        """Show a number as money, e.g. $1,234.50, or 1,234.50 kr with symbolAfter=True."""
+        self.__updateCellStyleValue(row, col, "format",
+                                    ooolibCalcFormats.currencyFormat(symbol, decimals, thousands, symbolAfter))
+
+    def setCellDateFormat(self, row, col, pattern="YYYY-MM-DD"):
+        """Choose how a date is shown, e.g. "D MMM YYYY" or "MM/DD/YYYY HH:MM".
+
+        Codes are YYYY YY, MMMM MMM MM M, DDDD DDD (weekday) DD D, HH H, MM M (minutes, next
+        to hours or seconds), SS S, and AM/PM. Put other words in double quotes."""
+        self.__updateCellStyleValue(row, col, "format", ooolibCalcFormats.dateFormat(pattern))
+
+    def clearCellFormat(self, row, col):
+        """Remove the number, percent, currency, or date format."""
+        self.__updateCellStyleValue(row, col, "format", None)
 
     # Cell colors
     def setCellFontColor(self, row, col, value):
@@ -702,12 +756,21 @@ class ContentTable:
                     cellStyleName = self.getCellStyle(row, col)
                     if (cellType == "float"):
                         cellValue = cellContents[1]
-                        tableRow.addTableCellFloat(cellValue, cellStyleName)
+                        cell = tableRow.addTableCellFloat(cellValue, cellStyleName)
+                        # Percentages and money have their own value types
+                        cellFormat = self.tableStyles.get(("cell", row, col), {}).get("format", ("number",))
+                        valueType = {"percent": "percentage", "currency": "currency"}.get(cellFormat[0])
+                        if valueType:
+                            cell.setAttribute("office:value-type", valueType)
+                            cell.setAttribute("calcext:value-type", valueType)
                     if (cellType == "string"):
                         cellValue = cellContents[1]
                         tableRow.addTableCellString(cellValue, cellStyleName)
                     if (cellType == "date"):
                         cellValue = cellContents[1]
+                        if not isinstance(cellValue, datetime.datetime):
+                            # Without a format, dates would be shown with a time of midnight
+                            cellStyleName = self.getCellStyle(row, col, ooolibCalcFormats.DEFAULT_DATE_FORMAT)
                         tableRow.addTableCellDate(cellValue, cellStyleName)
                     if (cellType == "formula"):
                         cellValue = cellContents[1]

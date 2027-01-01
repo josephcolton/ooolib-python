@@ -79,6 +79,8 @@ class Meta:
         self.documentStatistic.setAttribute("meta:paragraph-count", paragraphCount)
         tableCount = self.global_object.getGlobalInt("tableCount")
         self.documentStatistic.setAttribute("meta:table-count", tableCount)
+        imageCount = self.global_object.getGlobalInt("imageCount")
+        self.documentStatistic.setAttribute("meta:image-count", imageCount)
 
     def toString(self, indent=False):
         self.updateStatistics()

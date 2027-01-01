@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Calc number, currency, percent, and date formats: `setCellNumberFormat()`, `setCellCurrencyFormat()`, `setCellPercentFormat()`, `setCellDateFormat()`, and `clearCellFormat()`
+- Writer images: `addImage()` for PNG, JPEG, GIF, BMP, and SVG
+- Writer page setup: `setPageSize()`, `setPageOrientation()`, `setPageMargins()`, and `getPageSize()`
+
+### Fixed
+
+- Column widths and row heights set past the last used cell are no longer lost
+- The Calc "Heading 1" and "Heading 2" styles have their intended sizes, 18pt and 12pt
+- Calc calculation settings are written to the file, so wildcards such as `"ap*"` work in formulas
+
+### Changed
+
+- Calc dates without a time are shown as `YYYY-MM-DD` instead of with a time of midnight
+
 ## 1.1.0 - 2027-01-01
 
 ooolib-python now creates Writer, Impress, and Draw documents as well as Calc spreadsheets, and can read information from existing ODF files.

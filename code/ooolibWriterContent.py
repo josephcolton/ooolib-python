@@ -7,7 +7,9 @@
 #################################################################################
 
 # Import ooolib-python modules
+import ooolibDrawContent
 import ooolibGlobal
+import ooolibImage
 import ooolibUnits
 import ooolibXML
 
@@ -24,8 +26,8 @@ VERTICAL_ALIGNMENTS = {"top": "top", "middle": "middle", "center": "middle", "bo
 TABLE_ALIGNMENTS = ("left", "center", "right", "margins")
 DEFAULT_BORDER = "0.5pt solid #000000"
 DEFAULT_PADDING = "0.04in"
-# Space between the default page margins (8.5in page, 1.25in margins)
-DEFAULT_TABLE_WIDTH = 6.0
+# Space between the default page margins in inches (width, height), until Styles sets the real one
+DEFAULT_TEXT_AREA = (6.0, 9.0)
 BULLET_CHARS = ("•", "◦", "▪")
 NUMBER_FORMATS = ("1", "a", "i")
 
@@ -37,7 +39,13 @@ class Content:
         self.global_object = global_object
         self.paragraphCount = 0
         self.tableCount = 0
-        # Set by addPageBreak(): the next paragraph, heading, list item, or table starts a new page
+        self.imageCount = 0
+        self.global_object.setGlobalObjects("writerTextArea", DEFAULT_TEXT_AREA)
+        # Images saved in the document's Pictures/ folder
+        self.pictureStore = ooolibDrawContent.PictureStore()
+        # Images without a chosen size: (frame, natural width, natural height) in inches
+        self.naturalSizeImages = []
+        # Set by addPageBreak(): the next paragraph, heading, list item, table, or image starts a new page
         self.pageBreakPending = False
         # Open lists, outermost first, and whether each list level is numbered
         self.listStack = []
@@ -50,6 +58,7 @@ class Content:
         self.documentContent.setAttribute("xmlns:style", "urn:oasis:names:tc:opendocument:xmlns:style:1.0")
         self.documentContent.setAttribute("xmlns:text", "urn:oasis:names:tc:opendocument:xmlns:text:1.0")
         self.documentContent.setAttribute("xmlns:table", "urn:oasis:names:tc:opendocument:xmlns:table:1.0")
+        self.documentContent.setAttribute("xmlns:draw", "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0")
         self.documentContent.setAttribute("xmlns:fo", "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0")
         self.documentContent.setAttribute("xmlns:svg", "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0")
         self.documentContent.setAttribute("xmlns:meta", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0")
@@ -162,7 +171,7 @@ class Content:
         self.listStack = []
 
     def addPageBreak(self):
-        """Start a new page.  The next paragraph, heading, list item, or table begins
+        """Start a new page.  The next paragraph, heading, list item, table, or image begins
         at the top of the next page.  A list continues across the break; call endList()
         as well to start a new one."""
         self.pageBreakPending = True
@@ -177,6 +186,66 @@ class Content:
         """A page break with nothing after it still ends the page with an empty paragraph."""
         if self.pageBreakPending:
             self.addParagraph("")
+
+    def addImage(self, image, width=None, height=None, align=None, name=None,
+                 spaceBefore=None, spaceAfter=None, keepWithNext=False):
+        """Add a PNG, JPEG, GIF, BMP, or SVG image, from a file name or bytes, in a paragraph
+        of its own.
+
+        width and height are lengths such as "3in" (numbers are inches). With only one of
+        them the other keeps the image's proportions. With neither, the image has its
+        natural size (from its resolution, 96 dpi if it has none), made smaller if needed
+        to fit between the page margins. align is "left", "center", or "right".
+        spaceBefore, spaceAfter, and keepWithNext work the same as for addParagraph."""
+        width = self.imageLength(width, "width")
+        height = self.imageLength(height, "height")
+        path, info = self.pictureStore.addPicture(image)
+        naturalWidth, naturalHeight = ooolibImage.getImageSize(info, "in")
+        self.endList()
+        para = self.createParagraph(self.officeText, "", self.paragraphData(
+            align=align, spaceBefore=spaceBefore, spaceAfter=spaceAfter, keepWithNext=keepWithNext,
+            pageBreakBefore=self.takePageBreak()))
+        para.removeText()
+        self.imageCount += 1
+        frame = para.addChild(ooolibXML.Element("draw:frame"))
+        frame.setAttribute("draw:style-name", self.automaticStylesInstance.getImageStyle())
+        frame.setAttribute("draw:name", name if name is not None else "Image%d" % self.imageCount)
+        frame.setAttribute("text:anchor-type", "as-char")
+        if width is None and height is None:
+            self.naturalSizeImages.append((frame, naturalWidth, naturalHeight))
+            width, height = naturalWidth, naturalHeight
+        elif height is None:
+            height = width * naturalHeight / naturalWidth
+        elif width is None:
+            width = height * naturalWidth / naturalHeight
+        self.setFrameSize(frame, width, height)
+        picture = frame.addChild(ooolibXML.Element("draw:image"))
+        picture.setAttribute("xlink:href", path)
+        picture.setAttribute("xlink:type", "simple")
+        picture.setAttribute("xlink:show", "embed")
+        picture.setAttribute("xlink:actuate", "onLoad")
+        return para
+
+    def imageLength(self, value, description):
+        """Return an image width or height in inches, or None if it was not given."""
+        if value is None: return None
+        inches = ooolibUnits.convertLength(ooolibUnits.formatLength(value))
+        if inches is None or inches <= 0:
+            raise ValueError("Invalid image %s: %r" % (description, value))
+        return inches
+
+    def setFrameSize(self, frame, width, height):
+        frame.setAttribute("svg:width", ooolibUnits.formatLength(width))
+        frame.setAttribute("svg:height", ooolibUnits.formatLength(height))
+
+    def fitImages(self):
+        """Shrink images without a chosen size to fit the page. This waits until the
+        document is written, so the page size can be set before or after adding images."""
+        textWidth, textHeight = self.global_object.getGlobalObjects("writerTextArea")
+        if textWidth <= 0 or textHeight <= 0: return
+        for frame, width, height in self.naturalSizeImages:
+            scale = min(1.0, textWidth / width, textHeight / height)
+            self.setFrameSize(frame, width * scale, height * scale)
 
     def addTable(self, data=None, columns=None, columnWidths=None, width=None, align=None,
                  headerRows=0, border=DEFAULT_BORDER, padding=DEFAULT_PADDING, **formatting):
@@ -215,7 +284,9 @@ class Content:
             if align is None: align = "left"
         else:
             if width is None:
-                inches = DEFAULT_TABLE_WIDTH
+                inches = self.global_object.getGlobalObjects("writerTextArea")[0]
+                if inches <= 0:
+                    raise ValueError("The page margins leave no room for a table")
                 if align is None: align = "margins"
             else:
                 inches = ooolibUnits.convertLength(ooolibUnits.formatLength(width))
@@ -283,9 +354,11 @@ class Content:
         self.finishPageBreak()
         self.global_object.setGlobalInt("paragraphCount", self.paragraphCount)
         self.global_object.setGlobalInt("tableCount", self.tableCount)
+        self.global_object.setGlobalInt("imageCount", self.imageCount)
 
     def toString(self, indent=False):
         self.finishPageBreak()
+        self.fitImages()
         contentString = self.prolog.toString()
         contentString += self.documentContent.toString(indent)
         return contentString
@@ -492,6 +565,20 @@ class AutomaticStyles:
                 labelAlign.setAttribute("fo:text-indent", "-0.25in")
                 labelAlign.setAttribute("fo:margin-left", "%gin" % (0.5 * level))
             self.styleObjects[index] = listName
+        return self.styleObjects[index]
+
+    def getImageStyle(self):
+        """Return the graphic style shared by every image."""
+        index = ("image",)
+        if index not in self.styleObjects:
+            styleObject = self.officeAutomaticStyles.addChild(ooolibXML.Element("style:style"))
+            styleObject.setAttribute("style:name", "fr1")
+            styleObject.setAttribute("style:family", "graphic")
+            graphicProp = styleObject.addChild(ooolibXML.Element("style:graphic-properties"))
+            # Sit on the text line, like a large character
+            graphicProp.setAttribute("style:vertical-pos", "top")
+            graphicProp.setAttribute("style:vertical-rel", "baseline")
+            self.styleObjects[index] = "fr1"
         return self.styleObjects[index]
 
     def getTableStyle(self, widthInches, align, pageBreakBefore=False):

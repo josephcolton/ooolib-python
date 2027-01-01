@@ -170,6 +170,34 @@ doc.content.activeTable.setCellVerticalAlign(row, col, "middle")
 doc.content.activeTable.setCellHorizontalAlign(row, col, "center")
 ```
 
+### Number and Date Formats
+
+```python
+sheet = doc.content.activeTable
+sheet.setCellNumberFormat(row, col, decimals=2, thousands=False)   # 1234.50, or 1,234.50
+sheet.setCellPercentFormat(row, col, decimals=2)                   # 0.25 is shown as 25.00%
+sheet.setCellCurrencyFormat(row, col, symbol="$", decimals=2,      # $1,234.50
+                            thousands=True, symbolAfter=False)     # symbolAfter=True: 1,234.50 kr
+sheet.setCellDateFormat(row, col, "D MMM YYYY")                    # 5 Jan 2027
+sheet.clearCellFormat(row, col)                                    # back to the default
+```
+
+Formats change how a value is shown, not the value itself, and work on formulas too. A cell has one format: the last one set. Decimal and thousands separators follow the reader's language settings.
+
+Date formats are made of these codes, plus punctuation. Put other words in double quotes, e.g. `'"Week of" MMM D'`.
+
+| Codes | Meaning |
+|---|---|
+| `YYYY`, `YY` | Year: 2027, 27 |
+| `MMMM`, `MMM`, `MM`, `M` | Month: January, Jan, 01, 1 |
+| `DDDD`, `DDD`, `DD`, `D` | Day: Tuesday, Tue, 05, 5 |
+| `HH`, `H` | Hour: 09, 9 |
+| `MM`, `M` | Minute, when next to hours or seconds |
+| `SS`, `S` | Second |
+| `AM/PM` | 12-hour clock |
+
+Dates without a time (`datetime.date`) are shown as `YYYY-MM-DD` unless another format is set.
+
 ### Predefined Named Styles
 
 Named styles override any individually set style properties on that cell.
@@ -308,7 +336,7 @@ doc.content.addPageBreak()
 doc.content.addHeading("Chapter Two", level=1)  # starts at the top of a new page
 ```
 
-The next paragraph, heading, list item, or table after `addPageBreak()` begins on a new page. A list continues across the break unless `endList()` is called too.
+The next paragraph, heading, list item, table, or image after `addPageBreak()` begins on a new page. A list continues across the break unless `endList()` is called too.
 
 ### Fonts
 
@@ -350,6 +378,39 @@ table = doc.content.addTable(data=None,  # optional list of rows to add right aw
 ```
 
 `table.addRow(cells, header=False, **formatting)` adds a row. Each cell is a string, a list of runs, or a dictionary with `"text"` plus formatting for that cell alone. Cell formatting is `bold`, `italic`, `underline`, `fontsize`, `fontcolor`, `fontname`, `align`, `background` (e.g. `"#dddddd"`), and `valign` (`"top"`, `"middle"`, `"bottom"`); a cell dictionary may also have `colspan`. Short rows are filled with empty cells. Header rows must be added before the other rows.
+
+### Images
+
+```python
+doc.content.addImage("photo.jpg")                    # natural size, made smaller if needed to fit the page
+doc.content.addImage("photo.jpg", width="3in")       # height keeps the image's proportions
+doc.content.addImage(pngBytes, width="2in", height="1in", align="center")
+```
+
+The `addImage` signature in full:
+
+```python
+doc.content.addImage(image,  # file name or bytes: PNG, JPEG, GIF, BMP, or SVG
+    width=None, height=None,  # e.g. "3in"; numbers are inches
+    align=None,               # "left", "center", or "right"
+    name=None,                # shown in the LibreOffice Navigator
+    spaceBefore=None, spaceAfter=None,
+    keepWithNext=False)       # e.g. to keep a caption with its image
+```
+
+Each image is in a paragraph of its own. An image used more than once is stored once.
+
+### Page Setup
+
+```python
+doc.styles.setPageSize("210mm", "297mm")        # A4; numbers are inches
+doc.styles.setPageOrientation("landscape")      # or "portrait"; swaps the width and height if needed
+doc.styles.setPageMargins("0.75in")             # all four margins
+doc.styles.setPageMargins(top="1in", left="1in")
+doc.styles.getPageSize()                        # ("297mm", "210mm")
+```
+
+The page setup applies to the whole document. Set it before adding tables without column widths, since they are made as wide as the space between the margins.
 
 The default page layout is US Letter (8.5″ × 11″) with 1″ top/bottom and 1.25″ left/right margins. The default body font is Liberation Serif 12pt.
 
@@ -767,9 +828,11 @@ python calc-example05.py    # cell formatting (bold, italic, colors, font size)
 python calc-example06.py    # cell alignment (vertical and horizontal)
 python calc-example07.py    # formulas (AVERAGE, MIN, MAX, SUM, SQRT, custom)
 python calc-example08.py    # predefined named styles
+python calc-example09.py    # number, currency, percent, and date formats
 python writer-example01.py  # headings, paragraphs, text formatting
 python writer-example02.py  # lists, paragraph layout, mixed formatting
 python writer-example03.py  # tables, font selection, and page breaks
+python writer-example04.py  # images, page size, orientation, and margins
 python impress-example01.py # slides, titles, content text, background colors
 python impress-example02.py # widescreen slides, layouts, shapes, connectors, groups, and images
 python draw-example01.py    # rectangles, ellipses, lines, text boxes

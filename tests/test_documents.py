@@ -120,6 +120,88 @@ class CalcTest(helpers.DocumentTestCase):
                                   r'fo:background-color="#ff0000"/>' % styleName)
         self.assertIn('<table:table-cell table:style-name="Good"/>', rows[3])
 
+    def exportContent(self, filename):
+        return self.readZipString(self.export(self.doc, filename), "content.xml")
+
+    def test_number_formats(self):
+        for row, value in ((1, 1234.5), (2, 0.25), (3, 9.99), (4, 1), (5, 2)):
+            self.table.setCellFloat(row, 1, value)
+        self.table.setCellNumberFormat(1, 1, decimals=1, thousands=True)
+        self.table.setCellPercentFormat(2, 1, decimals=0)
+        self.table.setCellCurrencyFormat(3, 1, "R&D", symbolAfter=True)
+        self.table.setCellNumberFormat(4, 1, decimals=1, thousands=True) # Same as row 1
+        self.table.setCellBold(4, 1)
+        self.table.setCellPercentFormat(5, 1)
+        self.table.clearCellFormat(5, 1)
+        content = self.exportContent("numbers.ods")
+        self.assertEqual(re.findall(r'office:value-type="(\w+)"', content),
+                         ["float", "percentage", "currency", "float", "float"])
+        number = ('number:decimal-places="%d" number:min-decimal-places="%d" number:min-integer-digits="1"')
+        self.assertIn('<number:number %s number:grouping="true"/></number:number-style>' % (number % (1, 1)), content)
+        self.assertIn('<number:number %s/><number:text>%%</number:text></number:percentage-style>' % (number % (0, 0)),
+                      content)
+        self.assertIn('<number:text> </number:text><number:currency-symbol>R&amp;D</number:currency-symbol>'
+                      '</number:currency-style>', content)
+        # Cells with the same format share a data style, and each one is defined once
+        self.assertEqual(len(re.findall(r'style:data-style-name="N1"', content)), 2)
+        self.assertEqual(len(re.findall(r'<number:number-style ', content)), 1)
+
+    def test_date_formats(self):
+        when = datetime.datetime(2026, 1, 2, 3, 4, 5)
+        self.table.setCellDate(1, 1, when)
+        self.table.setCellDateFormat(1, 1, 'MM/DD/YYYY HH:MM')
+        self.table.setCellDate(2, 1, when)
+        self.table.setCellDateFormat(2, 1, '"Month" mmmm')
+        content = self.exportContent("dates.ods")
+        styles = re.findall(r"<number:date-style.*?</number:date-style>", content)
+        # MM is a month in a date and minutes in a time
+        self.assertEqual(re.findall(r"<number:(\w+) ", styles[0]),
+                         ["month", "day", "year", "hours", "minutes"])
+        self.assertIn('<number:text>Month</number:text><number:text> </number:text>'
+                      '<number:month number:style="long" number:textual="true"/>', styles[1])
+
+    def test_dates_without_time_are_shown_without_time(self):
+        self.table.setCellDate(1, 1, datetime.date(2026, 1, 2))
+        self.table.setCellBold(1, 1)
+        self.table.setCellDate(2, 1, datetime.datetime(2026, 1, 2, 3, 4))
+        content = self.exportContent("plain.ods")
+        self.assertRegex(content, r'style:data-style-name="N1"><style:text-properties fo:font-weight="bold"')
+        self.assertEqual(content.count("<number:date-style"), 1)
+        self.assertIn('<table:table-cell office:value-type="date" office:date-value="2026-01-02T03:04:00"', content)
+
+    def test_invalid_formats(self):
+        for pattern in ("", None, "YYY", "MMMMM", "Week D", "---", 'D "open'):
+            with self.subTest(pattern):
+                self.assertRaises(ValueError, self.table.setCellDateFormat, 1, 1, pattern)
+        for decimals in (-1, 21, 1.5, "2", True):
+            with self.subTest(decimals):
+                self.assertRaises(ValueError, self.table.setCellNumberFormat, 1, 1, decimals)
+
+    def test_column_and_row_sizes_past_the_data(self):
+        self.table.setCellText(1, 1, "x")
+        self.table.setColumnWidth(3, "2in")
+        self.table.setRowHeight(4, "1in")
+        content = self.exportContent("sizes.ods")
+        columns = re.findall(r'<table:table-column table:style-name="(\w+)"', content)
+        rows = re.findall(r'<table:table-row table:style-name="(\w+)"', content)
+        self.assertEqual((len(columns), len(rows)), (3, 4))
+        self.assertRegex(content, r'style:name="%s".{0,120}style:column-width="2in"' % columns[2])
+        self.assertRegex(content, r'style:name="%s".{0,120}style:row-height="1in"' % rows[3])
+
+    def test_heading_style_sizes(self):
+        styles = self.readZipString(self.export(self.doc, "headings.ods"), "styles.xml")
+        for name, size in (("Heading", "24pt"), ("Heading_20_1", "18pt"), ("Heading_20_2", "12pt")):
+            style = re.search(r'<style:style style:name="%s".*?</style:style>' % name, styles).group(0)
+            self.assertEqual(re.findall(r'fo:font-size="(\w+)"', style), [size])
+
+    def test_calculation_settings_are_written_once(self):
+        self.doc.content.addTable("Second")
+        self.exportContent("first.ods")
+        content = self.exportContent("second.ods")
+        self.assertEqual(content.count("<table:calculation-settings "), 1)
+        self.assertRegex(content, r'<office:spreadsheet><table:calculation-settings [^>]*'
+                                  r'table:use-wildcards="true"/><table:table ')
+
     def test_formula_with_quotes(self):
         self.table.setCellFormulaCustom(1, 1, 'of:=IF(1>0;"yes";"no")')
         filename = self.export(self.doc, "formula.ods")
@@ -218,6 +300,76 @@ class WriterTest(helpers.DocumentTestCase):
         self.assertIn('<style:font-face style:name="DejaVu Sans"', styles)
         self.assertIn('style:font-name="DejaVu Sans" fo:font-size="11pt"', styles)
         self.assertIn('style:font-name="DejaVu Serif"', styles)
+
+    def frameSizes(self, doc):
+        return re.findall(r'<draw:frame [^>]*svg:width="([^"]+)" svg:height="([^"]+)"', doc.content.toString())
+
+    def test_images(self):
+        doc = ooolib.Writer()
+        picture = helpers.makePNG(96, 48)
+        doc.content.addImage(picture, name="A & B", align="center")
+        doc.content.addImage(picture, width="2in")
+        doc.content.addImage(picture, height=2)
+        doc.content.addImage(helpers.SVG, width="1in", height="3in")
+        filename = self.export(doc, "images.odt")
+        self.export(doc, "images.odt") # Exporting again must not list the images twice
+        self.assertEqual(self.frameSizes(doc), [("1in", "0.5in"), ("2in", "1in"), ("4in", "2in"), ("1in", "3in")])
+        info = ooolib.openDocument(filename)
+        # The repeated image is stored once
+        self.assertEqual(sorted(image["mediaType"] for image in info.images), ["image/png", "image/svg+xml"])
+        self.assertEqual(sorted(info.readImage(image["name"]) for image in info.images),
+                         sorted([picture, helpers.SVG]))
+        self.assertEqual(self.readZipString(filename, "META-INF/manifest.xml").count("Pictures/"), 2)
+        content = self.readZipString(filename, "content.xml")
+        self.assertIn('draw:name="A &amp; B"', content)
+        self.assertIn('fo:text-align="center"', content)
+        self.assertIn('meta:image-count="4"', self.readZipString(filename, "meta.xml"))
+
+    def test_large_images_fit_the_page(self):
+        doc = ooolib.Writer()
+        doc.content.addImage(helpers.makePNG(1920, 960)) # 20in x 10in
+        doc.content.addImage(helpers.makePNG(96, 1920))  # 1in x 20in
+        doc.content.addImage(helpers.makePNG(96, 96), width="10in") # A chosen size is kept
+        self.assertEqual(self.frameSizes(doc), [("6in", "3in"), ("0.45in", "9in"), ("10in", "10in")])
+        # The page may also be set up after adding the images
+        doc.styles.setPageSize("22in", "22in")
+        doc.styles.setPageMargins("1in")
+        self.assertEqual(self.frameSizes(doc), [("20in", "10in"), ("1in", "20in"), ("10in", "10in")])
+
+    def test_invalid_images(self):
+        doc = ooolib.Writer()
+        self.assertRaises(ValueError, doc.content.addImage, b"not an image")
+        self.assertRaises(OSError, doc.content.addImage, self.path("missing.png"))
+        for size in (0, -1, "wide"):
+            self.assertRaises(ValueError, doc.content.addImage, helpers.SVG, size)
+        self.assertNotIn("<text:p", doc.content.toString())
+        self.assertEqual(doc.content.pictureStore.getPictures(), [])
+
+    def test_page_setup(self):
+        doc = ooolib.Writer()
+        self.assertEqual(doc.styles.getPageSize(), ("8.5in", "11in"))
+        doc.styles.setPageSize("210mm", "297mm")
+        doc.styles.setPageOrientation("landscape")
+        doc.styles.setPageOrientation("landscape") # Already landscape, so nothing changes
+        doc.styles.setPageMargins("20mm", left=0.5)
+        doc.content.addTable([["A", "B"]])
+        filename = self.export(doc, "page.odt")
+        layout = ooolib.openDocument(filename).pageLayout
+        self.assertEqual((layout["width"], layout["height"], layout["orientation"]), ("297mm", "210mm", "landscape"))
+        styles = self.readZipString(filename, "styles.xml")
+        for attribute in ('fo:margin-top="20mm"', 'fo:margin-right="20mm"', 'fo:margin-left="0.5in"'):
+            self.assertIn(attribute, styles)
+        # Tables fill the new space between the margins (297mm - 20mm - 0.5in)
+        self.assertIn('style:width="10.4055in"', self.readZipString(filename, "content.xml"))
+
+    def test_invalid_page_setup(self):
+        doc = ooolib.Writer()
+        self.assertRaises(ValueError, doc.styles.setPageSize, "wide", "11in")
+        self.assertRaises(ValueError, doc.styles.setPageSize, 0, 11)
+        self.assertRaises(ValueError, doc.styles.setPageSize, 8.5, 11, "sideways")
+        self.assertRaises(ValueError, doc.styles.setPageOrientation, "sideways")
+        self.assertRaises(ValueError, doc.styles.setPageMargins, "1in", left="-1in")
+        self.assertEqual(doc.styles.getPageSize(), ("8.5in", "11in"))
 
     def test_page_breaks(self):
         doc = ooolib.Writer()

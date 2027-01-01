@@ -8,6 +8,7 @@
 or when the OOOLIB_SKIP_LIBREOFFICE environment variable is set (these tests are slow)."""
 
 # Import python modules
+import datetime
 import os
 import pathlib
 import re
@@ -36,12 +37,14 @@ SOFFICE = findSoffice()
 @unittest.skipIf(SOFFICE is None, "LibreOffice (soffice) is not installed")
 @unittest.skipIf(os.environ.get("OOOLIB_SKIP_LIBREOFFICE"), "OOOLIB_SKIP_LIBREOFFICE is set")
 class LibreOfficeTest(helpers.DocumentTestCase):
-    def convert(self, filename, outputFormat):
-        """Convert filename with LibreOffice and return the new file's path."""
+    def convert(self, filename, outputFormat, exportFilter=""):
+        """Convert filename with LibreOffice and return the new file's path.
+
+        exportFilter is an optional LibreOffice filter name and its options."""
         outputDir = self.path("converted")
         profile = pathlib.Path(self.path("profile")).resolve().as_uri()
         subprocess.run([SOFFICE, "-env:UserInstallation=" + profile, "--headless",
-                        "--convert-to", outputFormat, "--outdir", outputDir, filename],
+                        "--convert-to", outputFormat + exportFilter, "--outdir", outputDir, filename],
                        capture_output=True, timeout=180)
         base = os.path.splitext(os.path.basename(filename))[0]
         converted = os.path.join(outputDir, base + "." + outputFormat)
@@ -79,6 +82,53 @@ class LibreOfficeTest(helpers.DocumentTestCase):
             with self.subTest(filename):
                 pdf = self.convert(self.export(doc, filename), "pdf")
                 self.assertGreater(os.path.getsize(pdf), 0)
+
+    def test_calc_formats_are_displayed(self):
+        doc = ooolib.Calc()
+        table = doc.content.activeTable
+        # Only formats that look the same whatever language LibreOffice uses
+        table.setCellFloat(1, 1, 0.25)
+        table.setCellPercentFormat(1, 1, decimals=0)
+        table.setCellFloat(2, 1, -5)
+        table.setCellCurrencyFormat(2, 1, "$", decimals=0)
+        table.setCellDate(3, 1, datetime.date(2026, 1, 2))
+        table.setCellDate(4, 1, datetime.datetime(2026, 1, 2, 15, 4, 5))
+        table.setCellDateFormat(4, 1, "YYYY-M-D HH:MM:SS")
+        table.setCellFormulaCustom(5, 1, "of:=[.A1]*2")
+        table.setCellPercentFormat(5, 1, decimals=0)
+        # Comma separated, double quotes, UTF-8, from line 1, no column formats, default
+        # language, quote only when needed, no number detection, save cells as shown
+        shown = ":Text - txt - csv (StarCalc):44,34,76,1,,0,false,false,true"
+        with open(self.convert(self.export(doc, "formats.ods"), "csv", shown), encoding="UTF-8") as csvFile:
+            self.assertEqual(csvFile.read().split("\n"), ["25%", "-$5", "2026-01-02", "2026-1-2 15:04:05", "50%", ""])
+
+    def test_calc_formulas_use_wildcards(self):
+        doc = ooolib.Calc()
+        table = doc.content.activeTable
+        for row, text in enumerate(("apple", "apricot", "banana"), start=1):
+            table.setCellText(row, 1, text)
+        table.setCellFormulaCustom(4, 1, 'of:=COUNTIF([.A1:.A3];"ap*")')
+        with open(self.convert(self.export(doc, "wildcards.ods"), "csv"), encoding="UTF-8") as csvFile:
+            self.assertEqual(csvFile.read().split(), ["apple", "apricot", "banana", "2"])
+
+    def test_writer_images_survive_libreoffice_save(self):
+        doc = ooolib.Writer()
+        doc.styles.setPageSize("210mm", "297mm")
+        doc.styles.setPageOrientation("landscape")
+        doc.content.addImage(helpers.makePNG(96, 48), width="2in", name="Picture")
+        doc.content.addImage(helpers.SVG, name="Vector")
+        resaved = self.convert(self.export(doc, "images.odt"), "odt")
+        info = ooolib.openDocument(resaved)
+        self.assertEqual(info.pageLayout["orientation"], "landscape")
+        self.assertAlmostEqual(ooolib.convertLength(info.pageLayout["width"], "mm"), 297, places=0)
+        self.assertIn(helpers.makePNG(96, 48), [info.readImage(image["name"]) for image in info.images])
+        content = self.readZipString(resaved, "content.xml")
+        for name, width, height in (("Picture", 2, 1), ("Vector", 2, 1)):
+            frame = re.search(r'<draw:frame [^>]*draw:name="%s"[^>]*>' % name, content).group(0)
+            self.assertIn('text:anchor-type="as-char"', frame)
+            for side, expected in (("width", width), ("height", height)):
+                actual = ooolib.convertLength(re.search(r'svg:%s="([^"]+)"' % side, frame).group(1))
+                self.assertAlmostEqual(actual, expected, places=2)
 
     def test_impress_survives_libreoffice_save(self):
         doc = ooolib.Impress()

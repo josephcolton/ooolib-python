@@ -8,6 +8,7 @@
 
 # Import ooolib-python modules
 import ooolibGlobal
+import ooolibUnits
 import ooolibXML
 import ooolibWriterContent
 
@@ -142,14 +143,9 @@ class Styles:
         # Page layout: US Letter, 1" top/bottom margins, 1.25" left/right margins
         pageLayout = officeAutomaticStyles.addChild(ooolibXML.Element("style:page-layout"))
         pageLayout.setAttribute("style:name", "pm1")
-        pageLayoutProp = pageLayout.addChild(ooolibXML.Element("style:page-layout-properties"))
-        pageLayoutProp.setAttribute("fo:page-width", "8.5in")
-        pageLayoutProp.setAttribute("fo:page-height", "11in")
-        pageLayoutProp.setAttribute("style:print-orientation", "portrait")
-        pageLayoutProp.setAttribute("fo:margin-top", "1in")
-        pageLayoutProp.setAttribute("fo:margin-bottom", "1in")
-        pageLayoutProp.setAttribute("fo:margin-left", "1.25in")
-        pageLayoutProp.setAttribute("fo:margin-right", "1.25in")
+        self.pageLayoutProp = pageLayout.addChild(ooolibXML.Element("style:page-layout-properties"))
+        self.setPageSize("8.5in", "11in")
+        self.setPageMargins(top="1in", bottom="1in", left="1.25in", right="1.25in")
 
         ########################
         # Office Master Styles #
@@ -158,6 +154,73 @@ class Styles:
         masterPage = officeMasterStyles.addChild(ooolibXML.Element("style:master-page"))
         masterPage.setAttribute("style:name", "Standard")
         masterPage.setAttribute("style:page-layout-name", "pm1")
+
+    ##############
+    # Page Setup #
+    ##############
+    def setPageSize(self, width, height, orientation=None):
+        """Set the size of every page, e.g. ("210mm", "297mm") for A4. Numbers are inches.
+
+        orientation is 'landscape' or 'portrait'; by default it is worked out from the size.
+        To turn the page on its side, use setPageOrientation."""
+        width, widthIn = self.pageLength(width, "page width", 0.1)
+        height, heightIn = self.pageLength(height, "page height", 0.1)
+        if orientation is None:
+            orientation = "landscape" if widthIn > heightIn else "portrait"
+        self.checkOrientation(orientation)
+        self.pageLayoutProp.setAttribute("fo:page-width", width)
+        self.pageLayoutProp.setAttribute("fo:page-height", height)
+        self.pageLayoutProp.setAttribute("style:print-orientation", orientation)
+        self.updateTextArea()
+
+    def setPageOrientation(self, orientation):
+        """Turn the page to 'landscape' or 'portrait', swapping its width and height if needed."""
+        self.checkOrientation(orientation)
+        width, height = self.getPageSize()
+        isLandscape = ooolibUnits.convertLength(width) > ooolibUnits.convertLength(height)
+        if isLandscape != (orientation == "landscape"):
+            width, height = height, width
+        self.setPageSize(width, height, orientation)
+
+    def setPageMargins(self, margin=None, top=None, bottom=None, left=None, right=None):
+        """Set the page margins. margin sets all four; top/bottom/left/right override it.
+        Numbers are inches."""
+        sides = (("top", top), ("bottom", bottom), ("left", left), ("right", right))
+        lengths = []
+        for side, value in sides:
+            if value is None: value = margin
+            if value is None: continue
+            lengths.append((side, self.pageLength(value, "%s margin" % side, 0)[0]))
+        for side, length in lengths:
+            self.pageLayoutProp.setAttribute("fo:margin-%s" % side, length)
+        self.updateTextArea()
+
+    def getPageSize(self):
+        """Return (width, height) as strings, e.g. ('8.5in', '11in')."""
+        return (self.pageLayoutProp.getAttribute("fo:page-width"),
+                self.pageLayoutProp.getAttribute("fo:page-height"))
+
+    def checkOrientation(self, orientation):
+        if orientation not in ("landscape", "portrait"):
+            raise ValueError("orientation must be 'landscape' or 'portrait', not %r" % (orientation,))
+
+    def pageLength(self, value, description, minimum):
+        """Return (length string, inches), or raise ValueError if value is not usable."""
+        length = ooolibUnits.formatLength(value)
+        inches = ooolibUnits.convertLength(length)
+        if inches is None or inches < minimum:
+            raise ValueError("Invalid %s: %r" % (description, value))
+        # Lengths in the file always need a unit
+        if ooolibUnits.parseLength(length)[1] == "": length = ooolibUnits.formatLength(inches)
+        return length, inches
+
+    def updateTextArea(self):
+        """Let the content know how much room is left between the margins, in inches."""
+        def inches(name):
+            return ooolibUnits.convertLength(self.pageLayoutProp.getAttribute(name, "0in"))
+        width = inches("fo:page-width") - inches("fo:margin-left") - inches("fo:margin-right")
+        height = inches("fo:page-height") - inches("fo:margin-top") - inches("fo:margin-bottom")
+        self.global_object.setGlobalObjects("writerTextArea", (width, height))
 
     def setDefaultFont(self, fontname=None, fontsize=None):
         """Set the font (e.g. "DejaVu Sans") and/or size (e.g. "11pt") of the body text."""

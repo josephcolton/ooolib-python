@@ -116,7 +116,7 @@ class Styles:
         # Style: Heading 2 - Heading - Default
         styleHeading2 = officeStyles.addStyle("Heading_20_2", "table-cell", "Heading")
         styleHeading2.setAttribute("style:display-name", "Heading 2")
-        styleHeading2Properties = styleHeading1.addChild(ooolibXML.Element("style:text-properties"))
+        styleHeading2Properties = styleHeading2.addChild(ooolibXML.Element("style:text-properties"))
         styleHeading2Properties.setAttribute("fo:font-size", "12pt")
         styleHeading2Properties.setAttribute("style:font-size-asian", "12pt")
         styleHeading2Properties.setAttribute("style:font-size-complex", "12pt")
