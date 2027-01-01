@@ -12,11 +12,20 @@
 - `getPoints()` reads shapes from programs that separate view box values with commas
 - `None` is written as blank text instead of the word "None"
 - Files follow the OpenDocument 1.3 schema more closely: the order of Calc cell style properties, quoted text in date formats, connector view boxes, slide title and content styles, and Writer tables without rows
+- `openDocument()` reads more of what other programs write: images in the `media/` folder that Microsoft Office uses, image links that start with `./`, shapes with hyperlinks, and files without a `mimetype`
+- `openDocument()` reports slide tables and charts as `"table"` and `"object"` instead of `"image"`, and works out the position of shapes that are moved before they are rotated
+- `getText()` leaves out earlier cell values from Calc change tracking and pronunciation guides
+- Writer tables and runs accept generators, such as `table.addRow(map(str, values))`, which used to give empty rows
+- Colors may be written as `"#f00"` or `"ff0000"`, which used to be shown as black
+- Calc sheet names that spreadsheet programs do not accept are adjusted in the file, such as `a/b` to `a_b`, instead of being replaced completely
+- Exporting a Writer document that ends with a page break no longer affects content added afterwards
+- `getBounds()` works on lines, polylines, and connectors
 
 ### Changed
 
 - Calc rows and columns below 1 raise `ValueError` (they used to be left out of the file without a warning)
 - Draw and Impress sizes that are not lengths, such as `"wide"`, raise `ValueError`
+- Colors that are not hex values, such as `"red"`, raise `ValueError` (they used to be shown as black)
 - Connectors between shapes on different pages or slides raise `ValueError`, since they can not be stored in the file
 - Damaged images, and images with no width or height, raise `ValueError` with a clear message
 

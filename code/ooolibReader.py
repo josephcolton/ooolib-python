@@ -41,6 +41,10 @@ def q(name):
     prefix, local = name.split(":", 1)
     return "{%s}%s" % (NAMESPACES[prefix], local)
 
+def packagePath(href):
+    """Return the name inside the zip file for a link such as './Pictures/image.png'."""
+    return href[2:] if href.startswith("./") else href
+
 def localName(tag):
     """Convert an ElementTree tag such as '{uri}rect' to 'prefix:rect'."""
     if not tag.startswith("{"): return tag
@@ -106,8 +110,9 @@ def rawElementText(element):
             parts.append(KEPT_TAB)
         elif tag == q("text:line-break"):
             parts.append(KEPT_BREAK)
-        elif tag in (q("office:annotation"), q("text:note")) or localName(tag) in SHAPE_TYPES:
-            pass # Skip comments, footnote bodies, and text boxes (they have their own paragraphs)
+        elif tag in (q("office:annotation"), q("text:note"), q("text:ruby-text")) or localName(tag) in SHAPE_TYPES:
+            pass # Skip comments, pronunciation guides, footnote bodies, and text boxes (the last two
+                 # have their own paragraphs)
         else:
             parts.append(rawElementText(child))
         parts.append(collapseWhitespace(child.tail))
@@ -117,7 +122,7 @@ def iterBodyParagraphs(element):
     """Yield every paragraph below element, in document order, including paragraphs
     inside footnotes and text boxes but not comments or deleted text."""
     for child in element:
-        if child.tag in (q("office:annotation"), q("text:tracked-changes")): continue
+        if child.tag in (q("office:annotation"), q("text:tracked-changes"), q("table:tracked-changes")): continue
         if child.tag in PARAGRAPH_TAGS: yield child
         for paragraph in iterBodyParagraphs(child):
             yield paragraph
@@ -235,14 +240,18 @@ class Shape:
         if self.type == "frame":
             if element.find(q("draw:text-box")) is not None:
                 self.type = "textbox"
-            elif element.find(q("draw:image")) is not None:
-                self.type = "image"
-                self.href = attr(element.find(q("draw:image")), "xlink:href")
+            # Tables and objects (such as charts) come with a preview image, so look for them first
+            elif element.find(q("table:table")) is not None:
+                self.type = "table"
             elif element.find(q("draw:object")) is not None:
                 self.type = "object"
                 self.href = attr(element.find(q("draw:object")), "xlink:href")
-            elif element.find(q("table:table")) is not None:
-                self.type = "table"
+            elif element.find(q("draw:object-ole")) is not None:
+                self.type = "object"
+                self.href = attr(element.find(q("draw:object-ole")), "xlink:href")
+            elif element.find(q("draw:image")) is not None:
+                self.type = "image"
+                self.href = attr(element.find(q("draw:image")), "xlink:href")
         # Styles
         self.styleName = attr(element, "draw:style-name")
         self.presentationStyleName = attr(element, "presentation:style-name")
@@ -281,20 +290,28 @@ class Shape:
         names = [name for (name, values) in operations]
         if not names or [name for name in names if name not in ("rotate", "translate")]:
             return # Only simple rotate/translate transforms are understood
-        angle, translateX, translateY = 0.0, 0.0, 0.0
+        # Follow the top left corner through each operation in turn
+        angle, cornerX, cornerY = 0.0, 0.0, 0.0
         for name, values in operations:
             values = values.replace(",", " ").split()
+            if not values: return
             if name == "rotate":
-                angle = float(values[0])
+                turn = float(values[0])
+                angle += turn
+                cornerX, cornerY = (cornerX * math.cos(turn) + cornerY * math.sin(turn),
+                                    cornerY * math.cos(turn) - cornerX * math.sin(turn))
             elif name == "translate":
                 translateX = ooolibUnits.convertLength(values[0], "in")
                 translateY = ooolibUnits.convertLength(values[1] if len(values) > 1 else "0", "in")
+                if translateX is None or translateY is None: return
+                cornerX += translateX
+                cornerY += translateY
         width = ooolibUnits.convertLength(self.width, "in")
         height = ooolibUnits.convertLength(self.height, "in")
-        if None in (translateX, translateY, width, height): return
+        if None in (width, height): return
         halfWidth, halfHeight = width / 2, height / 2
-        centerX = translateX + halfWidth * math.cos(angle) + halfHeight * math.sin(angle)
-        centerY = translateY + halfHeight * math.cos(angle) - halfWidth * math.sin(angle)
+        centerX = cornerX + halfWidth * math.cos(angle) + halfHeight * math.sin(angle)
+        centerY = cornerY + halfHeight * math.cos(angle) - halfWidth * math.sin(angle)
         self.x = ooolibUnits.formatLength(centerX - halfWidth, "in")
         self.y = ooolibUnits.formatLength(centerY - halfHeight, "in")
         rotation = round(math.degrees(angle) % 360, 6)
@@ -373,6 +390,8 @@ def readShapes(parent, styleSheet):
     for child in parent:
         if localName(child.tag) in SHAPE_TYPES:
             shapes.append(Shape(child, styleSheet))
+        elif child.tag == q("draw:a"):
+            shapes.extend(readShapes(child, styleSheet)) # Shapes with a hyperlink
     return shapes
 
 
@@ -460,6 +479,12 @@ class Document:
             stylesRoot = self.parse(readFile, "styles.xml")
             metaRoot = self.parse(readFile, "meta.xml")
             manifestRoot = self.parse(readFile, "META-INF/manifest.xml")
+            if self.type is None and manifestRoot is not None:
+                # The mimetype file is optional, the manifest has the same information
+                for entry in manifestRoot.iter(q("manifest:file-entry")):
+                    if attr(entry, "manifest:full-path") == "/":
+                        self.mimetype = attr(entry, "manifest:media-type", "")
+                        self.type = self.mimetype.rsplit(".", 1)[-1] or None
             self.images = self.readImages(readFile, manifestRoot)
         finally:
             readFile.close()
@@ -478,14 +503,15 @@ class Document:
         self.pageLayout = self.readPageLayout(stylesRoot, masterPageName)
 
     def readImages(self, readFile, manifestRoot):
-        """Return information about every file in the Pictures/ folder."""
+        """Return information about every image in the document. LibreOffice keeps them
+        in the Pictures/ folder and Microsoft Office in media/."""
         mediaTypes = {}
         if manifestRoot is not None:
             for entry in manifestRoot.iter(q("manifest:file-entry")):
                 mediaTypes[attr(entry, "manifest:full-path")] = attr(entry, "manifest:media-type")
         images = []
         for name in self.fileList:
-            if not name.startswith("Pictures/") or name.endswith("/"): continue
+            if not name.startswith(("Pictures/", "media/")) or name.endswith("/"): continue
             image = {"name": name, "size": readFile.getFileSize(name), "mediaType": mediaTypes.get(name),
                      "pixelWidth": None, "pixelHeight": None}
             try:
@@ -501,6 +527,7 @@ class Document:
         """Return the bytes of an embedded image, given its name ('Pictures/...') or an image Shape."""
         name = image.href if isinstance(image, Shape) else image
         if name is None: return None
+        name = packagePath(name)
         readFile = ooolibFile.ReadFile(self.filename)
         try:
             return readFile.readFileBytes(name)

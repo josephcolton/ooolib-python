@@ -11,6 +11,7 @@ import os
 import datetime
 import decimal
 import math
+import re
 
 # Import ooolib-python modules
 import ooolibCalcFormats
@@ -154,9 +155,22 @@ class Content:
         self.officeSpreadsheet.clearChildren()
         # Settings come before the sheets
         self.officeSpreadsheet.addChild(self.calculationSettings)
+        usedNames = set()
         for table in self.internal_tables:
-            tableObject = table.tableObject()
+            tableObject = table.tableObject(self.fileTableName(table.getTableName(), usedNames))
             self.officeSpreadsheet.addChild(tableObject)
+
+    def fileTableName(self, name, usedNames):
+        """Return a sheet name that spreadsheet programs accept. They replace the whole name
+        if it is used twice, ignoring case, or has one of the characters []*?:/\\ in it."""
+        name = re.sub(r"[][*?:/\\]", "_", str(name))
+        name = re.sub(r"^'|'$", "_", name) or "Sheet"
+        unique, number = name, 1
+        while unique.lower() in usedNames:
+            number += 1
+            unique = "%s_%d" % (name, number)
+        usedNames.add(unique.lower())
+        return unique
 
     def toString(self, indent=False):
         # Update styles
@@ -611,10 +625,10 @@ class ContentTable:
 
     # Cell colors
     def setCellFontColor(self, row, col, value):
-        self.__updateCellStyleValue(row, col, "fontcolor", value)
+        self.__updateCellStyleValue(row, col, "fontcolor", ooolibUnits.checkColor(value))
 
     def setCellBackgroundColor(self, row, col, value):
-        self.__updateCellStyleValue(row, col, "bgcolor", value)
+        self.__updateCellStyleValue(row, col, "bgcolor", ooolibUnits.checkColor(value))
 
     # Font sizes
     def setCellFontSize(self, row, col, value=None):
@@ -742,10 +756,10 @@ class ContentTable:
     ###########################
     # Table Object Generation #
     ###########################
-    def tableObject(self):
+    def tableObject(self, name=None):
         # Generate table
         tableSheet = ooolibXML.Element("table:table")
-        tableSheet.setAttribute("table:name", self.name)
+        tableSheet.setAttribute("table:name", self.name if name is None else name)
         # Figure out table style, default or custom
         tableStyleName = self.getTableStyle()
         # Set table style

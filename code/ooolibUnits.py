@@ -77,6 +77,18 @@ def checkLength(value, unit="in"):
         raise ValueError("Invalid length: %r" % (value,))
     return length
 
+def checkColor(color):
+    """Return a color as '#rrggbb', the only form the file format has.
+
+    '#rgb' and 'rrggbb' are converted. None, '' and 'transparent' are returned unchanged.
+    Raises ValueError for anything else, which would otherwise be shown as black."""
+    if not color or color == "transparent": return color
+    match = re.match(r"^#?([0-9a-fA-F]{6})$|^#([0-9a-fA-F]{3})$", str(color))
+    if match is None:
+        raise ValueError("Invalid color: %r (expected a value such as '#ff0000')" % (color,))
+    if match.group(1): return "#" + match.group(1)
+    return "#" + "".join(digit * 2 for digit in match.group(2))
+
 
 ###################
 # Execute to Test #

@@ -322,7 +322,7 @@ class ContentShape:
         self.data["text"] = text
         self.data["paraData"] = {
             "bold": bold, "italic": italic, "underline": underline,
-            "fontsize": formatFontSize(fontsize), "fontcolor": fontcolor,
+            "fontsize": formatFontSize(fontsize), "fontcolor": ooolibUnits.checkColor(fontcolor),
             "align": align,
         }
         return self
@@ -339,8 +339,16 @@ class ContentShape:
 
     def getBounds(self):
         """Return (x, y, width, height) in inches, before rotation."""
-        if self.type == "polygon":
-            inches = [(toInches(x), toInches(y)) for (x, y) in self.data["points"]]
+        points = None
+        if self.type in ("polygon", "polyline"):
+            points = self.data["points"]
+        elif self.type == "line":
+            points = [(self.data["x1"], self.data["y1"]), (self.data["x2"], self.data["y2"])]
+        elif self.type == "connector":
+            x1, y1, x2, y2 = connectorEnds(self.data)
+            points = ["%rin" % x1, "%rin" % y1], ["%rin" % x2, "%rin" % y2]
+        if points is not None:
+            inches = [(toInches(x), toInches(y)) for (x, y) in points]
             xs = [x for (x, y) in inches]
             ys = [y for (x, y) in inches]
             return (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
@@ -394,6 +402,25 @@ def toInches(length):
         raise ValueError("Unable to use length %r for this shape" % (length,))
     return value
 
+
+def connectorEnds(data):
+    """Work out connector end points in inches. LibreOffice reroutes connectors
+    when it opens the file; these points are for other ODF readers."""
+    startShape, endShape = data["startShape"], data["endShape"]
+    startSide, endSide = data["startside"], data["endside"]
+    if startSide is None or endSide is None:
+        # Pick the sides that face each other
+        startX, startY, startWidth, startHeight = startShape.getBounds()
+        endX, endY, endWidth, endHeight = endShape.getBounds()
+        deltaX = (endX + endWidth / 2) - (startX + startWidth / 2)
+        deltaY = (endY + endHeight / 2) - (startY + startHeight / 2)
+        if abs(deltaX) >= abs(deltaY):
+            facing = ("right", "left") if deltaX >= 0 else ("left", "right")
+        else:
+            facing = ("bottom", "top") if deltaY >= 0 else ("top", "bottom")
+        if startSide is None: startSide = facing[0]
+        if endSide is None: endSide = facing[1]
+    return startShape.getGluePoint(startSide) + endShape.getGluePoint(endSide)
 
 def findPage(item):
     """Return the page that holds a shape or group."""
@@ -473,7 +500,7 @@ class ShapeContainer:
         shape = ContentShape(shapeType, {
             "x": self.length(x), "y": self.length(y),
             "width": self.length(width), "height": self.length(height),
-            "fillcolor": fillcolor, "strokecolor": strokecolor,
+            "fillcolor": ooolibUnits.checkColor(fillcolor), "strokecolor": ooolibUnits.checkColor(strokecolor),
             "strokewidth": self.length(strokewidth), "linestyle": checkLineStyle(linestyle),
             "name": name, "text": None, "paraData": None, "defaultAlign": "center",
             "rotation": None,
@@ -490,7 +517,7 @@ class ShapeContainer:
         Points are numbers in the document unit or strings such as '1in'."""
         shape = ContentShape("polygon", {
             "points": self.convertPoints(points, 3),
-            "fillcolor": fillcolor, "strokecolor": strokecolor,
+            "fillcolor": ooolibUnits.checkColor(fillcolor), "strokecolor": ooolibUnits.checkColor(strokecolor),
             "strokewidth": self.length(strokewidth), "linestyle": checkLineStyle(linestyle),
             "name": name, "text": None, "paraData": None, "defaultAlign": "center",
             "rotation": None,
@@ -506,7 +533,7 @@ class ShapeContainer:
         Points are numbers in the document unit or strings such as '1in'."""
         shape = ContentShape("polyline", {
             "points": self.convertPoints(points, 2),
-            "strokecolor": strokecolor, "strokewidth": self.length(strokewidth),
+            "strokecolor": ooolibUnits.checkColor(strokecolor), "strokewidth": self.length(strokewidth),
             "linestyle": checkLineStyle(linestyle),
             "startarrow": checkMarker(startarrow), "endarrow": checkMarker(endarrow),
             "arrowsize": self.length(arrowsize), "name": name, "rotation": None,
@@ -521,7 +548,7 @@ class ShapeContainer:
         return self.addShape(ContentShape("line", {
             "x1": self.length(x1), "y1": self.length(y1),
             "x2": self.length(x2), "y2": self.length(y2),
-            "strokecolor": strokecolor, "strokewidth": self.length(strokewidth),
+            "strokecolor": ooolibUnits.checkColor(strokecolor), "strokewidth": self.length(strokewidth),
             "linestyle": checkLineStyle(linestyle),
             "startarrow": checkMarker(startarrow), "endarrow": checkMarker(endarrow),
             "arrowsize": self.length(arrowsize), "name": name,
@@ -549,7 +576,7 @@ class ShapeContainer:
         shape = ContentShape("connector", {
             "startShape": startShape, "endShape": endShape,
             "startside": startside, "endside": endside, "connectortype": connectortype,
-            "strokecolor": strokecolor, "strokewidth": self.length(strokewidth),
+            "strokecolor": ooolibUnits.checkColor(strokecolor), "strokewidth": self.length(strokewidth),
             "linestyle": checkLineStyle(linestyle),
             "startarrow": checkMarker(startarrow), "endarrow": checkMarker(endarrow),
             "arrowsize": self.length(arrowsize), "name": name,
@@ -594,7 +621,7 @@ class ShapeContainer:
             "x": self.length(x), "y": self.length(y), "width": width, "height": height,
             "href": path, "mediaType": info["mediaType"],
             "pixelWidth": info["pixelWidth"], "pixelHeight": info["pixelHeight"],
-            "strokecolor": strokecolor, "strokewidth": self.length(strokewidth),
+            "strokecolor": ooolibUnits.checkColor(strokecolor), "strokewidth": self.length(strokewidth),
             "linestyle": checkLineStyle(linestyle), "name": name, "rotation": None,
         })
         shape.setRotation(rotation)
@@ -679,25 +706,6 @@ class ShapeContainer:
             elem.setAttribute("draw:id", data["id"])
             elem.setAttribute("xml:id", data["id"])
 
-    def connectorEnds(self, data):
-        """Work out connector end points in inches. LibreOffice reroutes connectors
-        when it opens the file; these points are for other ODF readers."""
-        startShape, endShape = data["startShape"], data["endShape"]
-        startSide, endSide = data["startside"], data["endside"]
-        if startSide is None or endSide is None:
-            # Pick the sides that face each other
-            startX, startY, startWidth, startHeight = startShape.getBounds()
-            endX, endY, endWidth, endHeight = endShape.getBounds()
-            deltaX = (endX + endWidth / 2) - (startX + startWidth / 2)
-            deltaY = (endY + endHeight / 2) - (startY + startHeight / 2)
-            if abs(deltaX) >= abs(deltaY):
-                facing = ("right", "left") if deltaX >= 0 else ("left", "right")
-            else:
-                facing = ("bottom", "top") if deltaY >= 0 else ("top", "bottom")
-            if startSide is None: startSide = facing[0]
-            if endSide is None: endSide = facing[1]
-        return startShape.getGluePoint(startSide) + endShape.getGluePoint(endSide)
-
     def buildShapes(self, parent):
         """Add the XML elements for every shape to parent."""
         styles = self.automaticStylesInstance
@@ -768,7 +776,7 @@ class ShapeContainer:
                 self.setNameAndId(elem, data)
                 elem.setAttribute("draw:style-name", styleName)
                 elem.setAttribute("draw:type", data["connectortype"])
-                x1, y1, x2, y2 = self.connectorEnds(data)
+                x1, y1, x2, y2 = connectorEnds(data)
                 elem.setAttribute("svg:x1", ooolibUnits.formatLength(x1, "in"))
                 elem.setAttribute("svg:y1", ooolibUnits.formatLength(y1, "in"))
                 elem.setAttribute("svg:x2", ooolibUnits.formatLength(x2, "in"))

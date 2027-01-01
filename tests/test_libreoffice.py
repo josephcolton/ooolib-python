@@ -178,6 +178,21 @@ class LibreOfficeTest(helpers.DocumentTestCase):
         self.assertEqual(placeholders(info.getPage("Blank")), [])
         self.assertEqual([shape.name for shape in info.getPage("Blank").shapes if shape.name], ["Box"])
 
+    def test_reading_a_slide_table(self):
+        doc = ooolib.Impress()
+        original = self.export(doc, "original.odp")
+        table = ('<draw:frame draw:name="Table" svg:x="1in" svg:y="4in" svg:width="4in" svg:height="1in">'
+                 '<table:table xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><table:table-column/>'
+                 '<table:table-row><table:table-cell><text:p>Cell</text:p></table:table-cell></table:table-row>'
+                 '</table:table></draw:frame></draw:page>')
+        filename = self.path("table.odp")
+        with zipfile.ZipFile(original) as source, zipfile.ZipFile(filename, "w") as target:
+            for name in source.namelist():
+                target.writestr(name, source.read(name).replace(b"</draw:page>", table.encode("UTF-8")))
+        # LibreOffice adds a preview image to the table
+        shape = ooolib.openDocument(self.convert(filename, "odp")).pages[0].getShape("Table")
+        self.assertEqual((shape.type, shape.text), ("table", "Cell"))
+
     def test_draw_survives_libreoffice_save(self):
         doc = ooolib.Draw()
         page = doc.content.activePage

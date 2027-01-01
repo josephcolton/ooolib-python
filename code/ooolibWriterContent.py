@@ -183,9 +183,13 @@ class Content:
         return pending
 
     def finishPageBreak(self):
-        """A page break with nothing after it still ends the page with an empty paragraph."""
-        if self.pageBreakPending:
-            self.addParagraph("")
+        """A page break with nothing after it still ends the page with an empty paragraph.
+        Returns the paragraph, or None. toString() removes it again, so more content can
+        be added after exporting."""
+        if not self.pageBreakPending: return None
+        para = self.createParagraph(self.officeText, "", self.paragraphData(pageBreakBefore=True))
+        self.paragraphCount -= 1
+        return para
 
     def addImage(self, image, width=None, height=None, align=None, name=None,
                  spaceBefore=None, spaceAfter=None, keepWithNext=False):
@@ -262,6 +266,8 @@ class Content:
         padding is the space inside each cell.  Other keyword arguments (bold,
         fontname, background, ...) are formatting used by every cell in data."""
         self.endList()
+        # Generators and map() can only be read once
+        if data is not None: data = [list(row) for row in data]
         if columnWidths is not None:
             columnWidths = list(columnWidths)
             if columns is None:
@@ -329,6 +335,7 @@ class Content:
 
     def runsText(self, text):
         """Return escaped paragraph XML for a string or a list of formatted runs."""
+        if hasattr(text, "__next__"): text = list(text) # Generators
         if not isinstance(text, (list, tuple)):
             return self.escapeText(text)
         # A single (string, formatting) run
@@ -351,16 +358,17 @@ class Content:
     # XML Generation #
     ##################
     def updateStats(self):
-        self.finishPageBreak()
-        self.global_object.setGlobalInt("paragraphCount", self.paragraphCount)
+        # A page break at the end of the document adds an empty paragraph
+        self.global_object.setGlobalInt("paragraphCount", self.paragraphCount + int(self.pageBreakPending))
         self.global_object.setGlobalInt("tableCount", self.tableCount)
         self.global_object.setGlobalInt("imageCount", self.imageCount)
 
     def toString(self, indent=False):
-        self.finishPageBreak()
+        lastParagraph = self.finishPageBreak()
         self.fitImages()
         contentString = self.prolog.toString()
         contentString += self.documentContent.toString(indent)
+        if lastParagraph is not None: self.officeText.removeChild(lastParagraph)
         return contentString
 
 
@@ -415,13 +423,14 @@ class Table:
             parent = self.headerElement
         else:
             parent = self.element
+        cells = list(cells) # Generators and map() can only be read once
         span = sum(self.cellSpan(cell) for cell in cells)
         if span > self.columns:
             raise ValueError("Row has %d cells but the table has %d columns" % (span, self.columns))
         row = ooolibXML.Element("table:table-row")
         styles = self.content.automaticStylesInstance
         column = 0
-        for cell in list(cells) + [""] * (self.columns - span):
+        for cell in cells + [""] * (self.columns - span):
             cellData = dict(formatting)
             if isinstance(cell, dict):
                 cellData.update(cell)
@@ -525,11 +534,12 @@ class AutomaticStyles:
         return False
 
     def getParagraphStyle(self, paraData=None, parent="Standard"):
+        ooolibUnits.checkColor(self.extractData(paraData, "fontcolor"))
         # Paragraphs without formatting use the parent style directly
         if not self.hasData(paraData, TEXT_KEYS + PARAGRAPH_KEYS):
             return parent
-        # Build deduplication key
-        index = ("para", parent) + tuple(self.extractData(paraData, name) for name in TEXT_KEYS + PARAGRAPH_KEYS)
+        # Build the key from what is turned on, so False and None share a style
+        index = ("para", parent) + tuple(self.extractData(paraData, name) or None for name in TEXT_KEYS + PARAGRAPH_KEYS)
         if index not in self.styleObjects:
             self.styleObjects[index] = self.createParagraphStyle(paraData, parent)
         return self.styleObjects[index]
@@ -538,6 +548,7 @@ class AutomaticStyles:
         """Return the automatic text style name for a run, or None for plain text.
 
         bold, italic, and underline set to False turn off the paragraph's formatting."""
+        ooolibUnits.checkColor(self.extractData(textData, "fontcolor"))
         turnedOff = [name for name in ("bold", "italic", "underline") if self.extractData(textData, name) is False]
         if not turnedOff and not self.hasData(textData, TEXT_KEYS):
             return None
@@ -631,6 +642,7 @@ class AutomaticStyles:
             if str(valign).lower() not in VERTICAL_ALIGNMENTS:
                 raise ValueError("valign must be top, middle, or bottom")
             valign = VERTICAL_ALIGNMENTS[str(valign).lower()]
+        background = ooolibUnits.checkColor(background)
         if not border:
             border = None
             left = top = True
@@ -723,7 +735,7 @@ class AutomaticStyles:
             textProp.setAttribute("style:font-size-complex", fontsize)
         fontcolor = self.extractData(data, "fontcolor")
         if fontcolor is not None:
-            textProp.setAttribute("fo:color", fontcolor)
+            textProp.setAttribute("fo:color", ooolibUnits.checkColor(fontcolor))
         fontname = self.extractData(data, "fontname")
         if fontname is not None:
             if self.fontFaces is not None:

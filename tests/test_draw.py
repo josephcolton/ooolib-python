@@ -8,7 +8,9 @@
 read it back with ooolib.openDocument() to check the result."""
 
 # Import python modules
+import re
 import unittest
+import zipfile
 
 # Import test helpers (also puts code/ on the path)
 import helpers
@@ -382,6 +384,71 @@ class ConnectorPageTest(helpers.DocumentTestCase):
         box, other = page.addRectangle(1, 1, 1, 1), page.addRectangle(4, 3, 1, 1)
         page.addConnector(box, other, startside="right", endside="left")
         self.assertIn('svg:viewBox="0 0 2000 2000"', page.pageObject().toString())
+
+
+class BoundsTest(unittest.TestCase):
+    def test_bounds_of_lines(self):
+        page = ooolib.Draw().content.activePage
+        box, other = page.addRectangle(1, 1, 1, 1), page.addRectangle(4, 3, 1, 1)
+        for shape in (page.addLine(4, 1, 2, 2.5), page.addPolyline([(2, 1), (3, 2.5), (4, 1)]),):
+            self.assertEqual(shape.getBounds(), (2, 1, 2, 1.5))
+        self.assertEqual(page.addConnector(box, other, startside="right", endside="left").getBounds(), (2, 1.5, 2, 2))
+
+
+class OtherProgramsTest(helpers.DocumentTestCase):
+    """Reads drawings changed to look like the ones other programs write."""
+    def setUp(self):
+        helpers.DocumentTestCase.setUp(self)
+        doc = ooolib.Draw()
+        self.picture = helpers.makePNG(9, 9)
+        doc.content.activePage.addImage(self.picture, 1, 1, name="Picture")
+        doc.content.activePage.addRectangle(1, 1, 2, 1, name="Box", text="Text", rotation=30)
+        self.original = self.export(doc, "original.odg")
+
+    def change(self, pattern, replacement, skip=()):
+        """Return the document with text replaced in every file and file name."""
+        filename = self.path("changed.odg")
+        with zipfile.ZipFile(self.original) as source, zipfile.ZipFile(filename, "w") as target:
+            for name in source.namelist():
+                if name in skip: continue
+                data = source.read(name)
+                if name.endswith(".xml"):
+                    data = re.sub(pattern, replacement, data.decode("UTF-8")).encode("UTF-8")
+                target.writestr(re.sub(pattern, replacement, name), data)
+        return ooolib.openDocument(filename)
+
+    def test_images_in_media_folder(self):
+        info = self.change(r"Pictures/\w+", "media/image1")
+        self.assertEqual([image["name"] for image in info.images], ["media/image1.png"])
+        self.assertEqual(info.readImage("media/image1.png"), self.picture)
+
+    def test_image_links_with_dot(self):
+        info = self.change(r'xlink:href="Pictures', 'xlink:href="./Pictures')
+        self.assertEqual(info.readImage(info.pages[0].getShape("Picture")), self.picture)
+
+    def test_shapes_with_links(self):
+        info = self.change(r"(<draw:rect.*</draw:rect>)", r'<draw:a xlink:href="https://example.com">\1</draw:a>')
+        self.assertEqual(info.pages[0].getShape("Box").text, "Text")
+
+    def test_previews_do_not_hide_objects(self):
+        for element in ("object", "object-ole"):
+            info = self.change(r"(<draw:image )", r'<draw:%s xlink:href="./Object 1"/>\1' % element)
+            shape = info.pages[0].getShape("Picture")
+            self.assertEqual((shape.type, shape.href), ("object", "./Object 1"))
+
+    def test_transform_order(self):
+        # Moving 1in right and then turning 90 degrees around the page corner puts the
+        # shape's corner at (0, -1), with the 2in side going up and the 1in side going right
+        info = self.change(r'draw:transform="[^"]*"', 'draw:transform="translate(1in 0in) rotate(1.5707963268)"')
+        shape = info.pages[0].getShape("Box")
+        self.assertAlmostEqual(shape.rotation, 90, places=4)
+        for actual, expected in zip(shape.getBounds(), (-0.5, -2.5, 2, 1)):
+            self.assertAlmostEqual(actual, expected, places=3)
+        self.assertIsNone(self.change(r'draw:transform="[^"]*"', 'draw:transform="translate()"')
+                          .pages[0].getShape("Box").getBounds())
+
+    def test_missing_mimetype(self):
+        self.assertEqual(self.change("$^", "", skip=["mimetype"]).type, "graphics")
 
 
 class LengthTest(helpers.DocumentTestCase):

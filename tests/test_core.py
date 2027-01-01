@@ -139,6 +139,13 @@ class ImageInfoTest(unittest.TestCase):
         self.assertIsNone(ooolibUnits.checkLength(None))
         self.assertRaises(ValueError, ooolibUnits.checkLength, "wide")
 
+    def test_checkColor(self):
+        for color, expected in (("#FF0000", "#FF0000"), ("#f0a", "#ff00aa"), ("00ff00", "#00ff00"),
+                                (None, None), ("transparent", "transparent")):
+            self.assertEqual(ooolibUnits.checkColor(color), expected)
+        for color in ("red", "#ff", "#gggggg", "#ff0000ff", 255):
+            self.assertRaises(ValueError, ooolibUnits.checkColor, color)
+
     def test_svg_beginnings(self):
         svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="1in" height="1in"/>'
         for start in (b"\xef\xbb\xbf", b"<!-- Made by hand -->\n", b"<!DOCTYPE svg>\n",

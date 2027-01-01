@@ -55,6 +55,28 @@ class AllDocumentsTest(helpers.DocumentTestCase):
         self.assertRaises(ValueError, doc.export, filename)
         self.assertValidODF(filename)
 
+    def test_colors_are_checked(self):
+        calc, writer, impress, draw = ooolib.Calc(), ooolib.Writer(), ooolib.Impress(), ooolib.Draw()
+        table, slide, page = calc.content.activeTable, impress.content.activeSlide, draw.content.activePage
+        writerTable = writer.content.addTable(columns=1)
+        for call in (lambda color: table.setCellFontColor(1, 1, color),
+                     lambda color: table.setCellBackgroundColor(1, 1, color),
+                     lambda color: writer.content.addParagraph("x", fontcolor=color),
+                     lambda color: writer.content.addParagraph([("x", {"fontcolor": color})]),
+                     lambda color: writerTable.addRow(["x"], background=color),
+                     lambda color: slide.addContent("x", fontcolor=color),
+                     lambda color: slide.setBackgroundColor(color),
+                     lambda color: page.addRectangle(1, 1, 1, 1, fillcolor=color),
+                     lambda color: page.addLine(1, 1, 2, 2, strokecolor=color),
+                     lambda color: page.addTextBox(1, 1, 1, 1, "x", fontcolor=color)):
+            self.assertRaises(ValueError, call, "red")
+            call("#a1b")
+        table.setCellText(1, 1, "x")
+        for doc, count in ((calc, 2), (writer, 3), (impress, 2), (draw, 3)):
+            content = doc.content.toString()
+            self.assertNotIn("red", re.findall('color="([^"]*)"', content))
+            self.assertEqual(content.count('"#aa11bb"'), count)
+
     def test_automatic_names_are_unique(self):
         calc, draw, impress = ooolib.Calc(), ooolib.Draw(), ooolib.Impress()
         calc.content.addTable("Sheet2")
@@ -158,6 +180,15 @@ class CalcTest(helpers.DocumentTestCase):
         self.table.setCellBackgroundColor(1, 1, "#ffff00")
         self.assertRegex(self.exportContent("order.ods"), r"<style:table-cell-properties [^>]*/>"
                                                           r"<style:paragraph-properties [^>]*/><style:text-properties ")
+
+    def test_sheet_names_in_the_file(self):
+        self.doc.content.addTable("sheet1")
+        self.doc.content.addTable("2026/27 [draft]")
+        self.doc.content.addTable("'quoted'")
+        self.assertEqual(re.findall(r'<table:table table:name="([^"]*)"', self.exportContent("names.ods")),
+                         ["Sheet1", "sheet1_2", "2026_27 _draft_", "_quoted_"])
+        # Sheets are still found by the name they were given
+        self.assertEqual(self.doc.content.setActiveTable("2026/27 [draft]").getTableName(), "2026/27 [draft]")
 
     def test_vertical_center(self):
         self.table.setCellText(1, 1, "x")
@@ -488,6 +519,25 @@ class WriterTest(helpers.DocumentTestCase):
         self.assertNotIn("<table:table ", doc.content.toString())
         table.addRow(["a", "b"])
         self.assertIn("<table:table ", doc.content.toString())
+
+    def test_generators(self):
+        doc = ooolib.Writer()
+        doc.content.addTable(map(str, [row, row + 1]) for row in (1, 3)).addRow(map(str, [5, 6]))
+        doc.content.addParagraph(word for word in ("seven ", ("eight", {"bold": True})))
+        self.assertEqual(ooolib.openDocument(self.export(doc, "generators.odt")).getText(),
+                         "1\n2\n3\n4\n5\n6\nseven eight")
+
+    def test_adding_content_after_exporting(self):
+        doc = ooolib.Writer()
+        doc.content.addListItem("One", numbered=True)
+        doc.content.addPageBreak()
+        first = self.export(doc, "first.odt")
+        self.assertEqual(ooolib.openDocument(first).getText(), "One\n")
+        self.assertEqual(ooolib.openDocument(first).meta["statistics"]["paragraph-count"], 2)
+        doc.content.addListItem("Two", numbered=True)
+        content = self.readZipString(self.export(doc, "second.odt"), "content.xml")
+        self.assertEqual(content.count("<text:list "), 1)
+        self.assertEqual(content.count("<text:p"), 2)
 
     def test_rejected_rows_are_not_added(self):
         doc = ooolib.Writer()

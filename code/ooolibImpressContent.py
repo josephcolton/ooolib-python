@@ -9,6 +9,7 @@
 # Import ooolib-python modules
 import ooolibGlobal
 import ooolibDrawContent
+import ooolibUnits
 import ooolibXML
 
 # Slide layouts and the placeholder areas each one has
@@ -173,7 +174,7 @@ class ContentSlide(ooolibDrawContent.ShapeContainer):
         """Change the slide layout: "title-content", "title", or "blank"."""
         if layout not in LAYOUTS:
             raise ValueError("layout must be one of: %s" % ", ".join(LAYOUTS))
-        if self.title_text and "title" not in LAYOUTS[layout]:
+        if self.title_text not in (None, "") and "title" not in LAYOUTS[layout]:
             raise ValueError("The %r layout has no title area, but this slide has a title" % layout)
         if self.content_lines and "content" not in LAYOUTS[layout]:
             raise ValueError("The %r layout has no content area, but this slide has content" % layout)
@@ -194,13 +195,13 @@ class ContentSlide(ooolibDrawContent.ShapeContainer):
             "italic": italic,
             "underline": underline,
             "fontsize": ooolibDrawContent.formatFontSize(fontsize),
-            "fontcolor": fontcolor,
+            "fontcolor": ooolibUnits.checkColor(fontcolor),
         }
         self.content_lines.append((text, paraData))
 
     def setBackgroundColor(self, color):
         """Set the slide background to a solid color (hex string, e.g. '#336699')."""
-        self.backgroundColor = color
+        self.backgroundColor = ooolibUnits.checkColor(color)
 
     def slideObject(self):
         """Build and return the draw:page XML element for this slide."""
@@ -226,7 +227,7 @@ class ContentSlide(ooolibDrawContent.ShapeContainer):
             self.setPlaceholderPosition(titleFrame, placeholders["title"])
             titleTextBox = titleFrame.addChild(ooolibXML.Element("draw:text-box"))
             titleP = titleTextBox.addChild(ooolibXML.Element("text:p"))
-            if self.title_text:
+            if self.title_text not in (None, ""):
                 titleP.setText(self.escapeText(self.title_text))
 
         # Content frame
