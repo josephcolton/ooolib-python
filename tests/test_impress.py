@@ -160,6 +160,14 @@ class SlideShapesTest(ImpressTestCase):
         self.assertEqual(self.readBack().getText(), "Title\nIn a shape")
 
 
+class DefaultStyleTest(unittest.TestCase):
+    def test_base_text_style_has_no_size(self):
+        # LibreOffice ignores a size here but PowerPoint does not
+        for doc in (ooolib.Impress(), ooolib.Draw()):
+            style = re.search(r'<style:style style:name="Standard".*?</style:style>', doc.styles.toString()).group(0)
+            self.assertNotIn("fo:font-size", style)
+
+
 class FrameStyleTest(helpers.DocumentTestCase):
     def test_frames_have_one_style(self):
         doc = ooolib.Impress()

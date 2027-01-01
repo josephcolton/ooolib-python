@@ -139,6 +139,8 @@ class AutomaticStyles(ooolibDrawContent.AutomaticStyles):
         pageProp = style.addChild(ooolibXML.Element("style:drawing-page-properties"))
         pageProp.setAttribute("draw:fill", "solid")
         pageProp.setAttribute("draw:fill-color", bgcolor)
+        # PowerPoint only shows this with presentation:background-visible="false", but that
+        # makes LibreOffice hide it, so PowerPoint shows a white background
         pageProp.setAttribute("presentation:display-header", "false")
         pageProp.setAttribute("presentation:display-footer", "false")
         pageProp.setAttribute("presentation:display-page-number", "false")

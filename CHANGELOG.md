@@ -23,6 +23,9 @@
 - Tabs in Calc cells are no longer dropped by LibreOffice, which joined the words around them
 - Calc number and date formats work on cells with a named style, such as "Good"
 - Draw and Impress accept `Decimal`, `Fraction`, and numpy numbers for sizes and rotation
+- Writer table columns have the widths they were given; LibreOffice showed some of them too narrow or too wide
+- Text without a font size in Draw and Impress is the same size in other programs as in LibreOffice
+- Line breaks in Calc cells are shown by Excel
 - `getBounds()` works on lines, polylines, and connectors
 
 ### Changed

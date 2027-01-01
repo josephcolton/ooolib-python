@@ -155,6 +155,22 @@ class LibreOfficeTest(helpers.DocumentTestCase):
                 actual = ooolib.convertLength(re.search(r'svg:%s="([^"]+)"' % side, frame).group(1))
                 self.assertAlmostEqual(actual, expected, places=2)
 
+    def test_writer_column_widths(self):
+        widths = [1, 1.5, 1.5, 0.5]
+        doc = ooolib.Writer()
+        doc.content.addTable([["a", "b", "c", "d"]], columnWidths=widths)
+        content = self.readZipString(self.convert(self.export(doc, "widths.odt"), "odt"), "content.xml")
+        styles = dict(re.findall(r'<style:style style:name="([^"]+)" style:family="table-column">'
+                                 r'<style:table-column-properties style:column-width="([^"]+)"', content))
+        actual = []
+        for column in re.findall(r"<table:table-column [^>]*>", content):
+            repeated = re.search(r'number-columns-repeated="(\d+)"', column)
+            width = ooolib.convertLength(styles[re.search(r'table:style-name="([^"]+)"', column).group(1)])
+            actual += [width] * (int(repeated.group(1)) if repeated else 1)
+        self.assertEqual(len(actual), 4)
+        for width, expected in zip(actual, widths):
+            self.assertAlmostEqual(width, expected, places=2)
+
     def test_impress_survives_libreoffice_save(self):
         doc = ooolib.Impress()
         doc.styles.setPageSize("13.333in", "7.5in")

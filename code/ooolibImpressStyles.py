@@ -79,7 +79,8 @@ class Styles:
         styleStandard.setAttribute("style:class", "text")
         standardTextProp = styleStandard.addChild(ooolibXML.Element("style:text-properties"))
         standardTextProp.setAttribute("style:font-name", "Liberation Sans")
-        standardTextProp.setAttribute("fo:font-size", "24pt")
+        # No font size: LibreOffice ignores one here, so it would only make the text
+        # a different size in other programs
 
         # Presentation style: title frame text
         styleTitle = officeStyles.addChild(ooolibXML.Element("style:style"))

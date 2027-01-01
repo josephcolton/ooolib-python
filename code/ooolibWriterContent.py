@@ -632,8 +632,7 @@ class AutomaticStyles:
             styleObject.setAttribute("style:family", "table-column")
             columnProp = styleObject.addChild(ooolibXML.Element("style:table-column-properties"))
             columnProp.setAttribute("style:column-width", ooolibUnits.formatLength(widthInches))
-            # Relative widths in thousandths of an inch keep the proportions exact
-            columnProp.setAttribute("style:rel-column-width", "%d*" % max(1, round(widthInches * 1000)))
+            # No style:rel-column-width: LibreOffice works out the wrong widths from it
             self.styleObjects[index] = columnName
         return self.styleObjects[index]
 

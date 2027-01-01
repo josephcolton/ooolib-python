@@ -316,11 +316,12 @@ class AutomaticStyles:
         manualStyle = self.extractData(cellData, "manualStyle", None)
         if manualStyle != None:
             cellFormat = self.extractData(cellData, "format")
-            if cellFormat == None: return manualStyle
-            # A style based on the manual one adds the number or date format
-            index = ("cell", manualStyle, cellFormat)
+            wrap = self.extractData(cellData, "wrap")
+            if cellFormat == None and not wrap: return manualStyle
+            # A style based on the manual one adds the number or date format and wrapping
+            index = ("cell", manualStyle, cellFormat, wrap)
             if not index in self.styleObjects:
-                self.styleObjects[index] = self.createCellStyle({"format": cellFormat}, manualStyle)
+                self.styleObjects[index] = self.createCellStyle({"format": cellFormat, "wrap": wrap}, manualStyle)
             return self.styleObjects[index]
         # Build index based on contents of cellData
         index = ("cell",
@@ -332,7 +333,8 @@ class AutomaticStyles:
                  self.extractData(cellData, "fontsize"),
                  self.extractData(cellData, "valign"),
                  self.extractData(cellData, "halign"),
-                 self.extractData(cellData, "format")
+                 self.extractData(cellData, "format"),
+                 self.extractData(cellData, "wrap")
                  )
         # Create entry if missing
         if not index in self.styleObjects:
@@ -380,6 +382,9 @@ class AutomaticStyles:
         if (self.extractData(cellData, "bgcolor", None) != None):
             if (styleObjectCellProp == None): styleObjectCellProp = styleObject.addChild(ooolibXML.Element("style:table-cell-properties"))
             styleObjectCellProp.setAttribute("fo:background-color", self.extractData(cellData, "bgcolor"))
+        if self.extractData(cellData, "wrap"):
+            if (styleObjectCellProp == None): styleObjectCellProp = styleObject.addChild(ooolibXML.Element("style:table-cell-properties"))
+            styleObjectCellProp.setAttribute("fo:wrap-option", "wrap")
         if (self.extractData(cellData, "fontsize", None) != None):
             if (styleObjectProp == None): styleObjectProp = styleObject.addChild(ooolibXML.Element("style:text-properties"))
             styleObjectProp.setAttribute("fo:font-size", self.extractData(cellData, "fontsize"))
@@ -576,15 +581,16 @@ class ContentTable:
         # Make sure the cell is written even if it stays empty
         self.updateMaximums(row, col)
 
-    def getCellStyle(self, row, col, defaultFormat=None):
+    def getCellStyle(self, row, col, defaultFormat=None, wrap=False):
         index = ("cell", row, col)
         # Return default if none have been created
         cellStyleName = self.global_object.getGlobalString("defaultCellStyle")
-        if not index in self.tableStyles and defaultFormat == None: return cellStyleName
+        if not index in self.tableStyles and defaultFormat == None and not wrap: return cellStyleName
         # Pass style dictionary to automatic styles
         cellData = self.tableStyles.get(index, {})
         if defaultFormat != None and not "format" in cellData:
             cellData = dict(cellData, format=defaultFormat)
+        if wrap: cellData = dict(cellData, wrap=True)
         cellStyleName = self.automaticStylesInstance.getCellStyle(cellData)
         # Return created style
         return cellStyleName
@@ -809,6 +815,9 @@ class ContentTable:
                             cell.setAttribute("calcext:value-type", valueType)
                     if (cellType == "string"):
                         cellValue = cellContents[1]
+                        if "<text:line-break/>" in cellValue:
+                            # Excel only shows line breaks in cells that wrap their text
+                            cellStyleName = self.getCellStyle(row, col, wrap=True)
                         tableRow.addTableCellString(cellValue, cellStyleName, cellContents[2])
                     if (cellType == "date"):
                         cellValue = cellContents[1]

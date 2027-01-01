@@ -150,6 +150,22 @@ class CalcTest(helpers.DocumentTestCase):
                       self.readZipString(filename, "content.xml"))
         self.assertEqual(ooolib.openDocument(filename).getText(), "one\ntwo & <three>")
 
+    def test_cells_with_lines_wrap(self):
+        self.table.setCellText(1, 1, "one\ntwo")
+        self.table.setCellText(2, 1, "one\ntwo")
+        self.table.setCellBold(2, 1)
+        self.table.setCellText(3, 1, "one\ntwo")
+        self.table.setCellStyle(3, 1, "Good")
+        self.table.setCellText(4, 1, "one")
+        content = self.exportContent("wrap.ods")
+        cells = re.findall(r"<table:table-cell ([^>]*)>", content)
+        for cell in cells[:3]:
+            style = re.search(r'table:style-name="(\w+)"', cell).group(1)
+            self.assertRegex(content, r'<style:style style:name="%s"[^>]*><style:table-cell-properties '
+                                      r'fo:wrap-option="wrap"/>' % style)
+        self.assertRegex(content, r'style:parent-style-name="Good"><style:table-cell-properties fo:wrap-option')
+        self.assertNotIn("table:style-name", cells[3])
+
     def test_only_rows_with_a_height_are_fixed(self):
         self.table.setCellText(1, 1, "x")
         self.table.setRowHeight(2, "1in")
@@ -643,8 +659,8 @@ class WriterTest(helpers.DocumentTestCase):
         table.addRow([("Label:", {"italic": True}), {"text": "x", "background": "#dddddd", "valign": "middle"}])
         content = doc.content.toString()
         self.assertIn('<style:table-properties style:width="3in" table:align="center"/>', content)
-        self.assertIn('style:column-width="2in" style:rel-column-width="2000*"', content)
-        self.assertIn('style:column-width="1in" style:rel-column-width="1000*"', content)
+        self.assertIn('style:column-width="2in"', content)
+        self.assertIn('style:column-width="1in"', content)
         self.assertIn('fo:border="none" fo:padding="0.1in" fo:background-color="#dddddd" '
                       'style:vertical-align="middle"', content)
         self.assertRegex(content, r'<text:span text:style-name="T\d+">Label:</text:span>')
