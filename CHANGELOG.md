@@ -11,6 +11,7 @@
 - A Writer table row that is rejected is no longer partly added to the table
 - `getPoints()` reads shapes from programs that separate view box values with commas
 - `None` is written as blank text instead of the word "None"
+- Files follow the OpenDocument 1.3 schema more closely: the order of Calc cell style properties, quoted text in date formats, connector view boxes, slide title and content styles, and Writer tables without rows
 
 ### Changed
 

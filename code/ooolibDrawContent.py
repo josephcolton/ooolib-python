@@ -295,6 +295,7 @@ class ContentShape:
     def __init__(self, shapeType, data):
         self.type = shapeType
         self.data = data
+        self.parent = None # The page or group that holds the shape
 
     def getType(self):
         return self.type
@@ -394,6 +395,12 @@ def toInches(length):
     return value
 
 
+def findPage(item):
+    """Return the page that holds a shape or group."""
+    while item.parent is not None: item = item.parent
+    return item
+
+
 ###################
 # Shape Container #
 ###################
@@ -402,7 +409,7 @@ class ShapeContainer:
     def __init__(self, global_object):
         self.global_object = global_object
         self.shapes = []
-        self.parent = None # The page or group that holds a group
+        self.parent = None # The page or group that holds a group, None for pages
         self.automaticStylesInstance = self.global_object.getGlobalObjects("drawAutoStyles")
 
     def escapeText(self, text):
@@ -416,6 +423,7 @@ class ShapeContainer:
     # Shapes #
     ##########
     def addShape(self, shape):
+        shape.parent = self
         self.shapes.append(shape)
         return shape
 
@@ -439,9 +447,7 @@ class ShapeContainer:
 
     def addGroup(self, name=None):
         """Add a group. Shapes added to the group move and select together in LibreOffice."""
-        group = ContentGroup(self.global_object, name)
-        group.parent = self
-        return self.addShape(group)
+        return self.addShape(ContentGroup(self.global_object, name))
 
     def addRectangle(self, x, y, width, height, fillcolor=None, strokecolor=None, strokewidth="0.02in",
                      name=None, text=None, bold=False, italic=False, underline=False,
@@ -563,9 +569,7 @@ class ShapeContainer:
         if shape.type not in ("rect", "ellipse", "polygon", "textbox", "image"):
             raise ValueError("Connectors can only attach to rectangles, ellipses, polygons, text boxes, and images")
         # Groups can connect to shapes elsewhere on their page
-        page = self
-        while page.parent is not None: page = page.parent
-        if not any(other is shape for other in page.iterShapes()):
+        if findPage(shape) is not findPage(self):
             raise ValueError("Connectors can only join shapes on the same page")
         return shape
 
@@ -769,6 +773,8 @@ class ShapeContainer:
                 elem.setAttribute("svg:y1", ooolibUnits.formatLength(y1, "in"))
                 elem.setAttribute("svg:x2", ooolibUnits.formatLength(x2, "in"))
                 elem.setAttribute("svg:y2", ooolibUnits.formatLength(y2, "in"))
+                # Required by the file format, in thousandths of an inch
+                elem.setAttribute("svg:viewBox", "0 0 %d %d" % (round(abs(x2 - x1) * 1000), round(abs(y2 - y1) * 1000)))
                 elem.setAttribute("draw:start-shape", data["startShape"].data["id"])
                 if data["startside"] is not None:
                     elem.setAttribute("draw:start-glue-point", str(CONNECTOR_SIDES[data["startside"]]))

@@ -151,6 +151,14 @@ class CalcTest(helpers.DocumentTestCase):
         self.assertRaises(ValueError, self.table.setColumnWidth, 0, "1in")
         self.assertRaises(ValueError, self.table.setRowHeight, 0, "1in")
 
+    def test_style_properties_are_in_order(self):
+        self.table.setCellText(1, 1, "x")
+        self.table.setCellBold(1, 1)
+        self.table.setCellHorizontalAlign(1, 1, "center")
+        self.table.setCellBackgroundColor(1, 1, "#ffff00")
+        self.assertRegex(self.exportContent("order.ods"), r"<style:table-cell-properties [^>]*/>"
+                                                          r"<style:paragraph-properties [^>]*/><style:text-properties ")
+
     def test_vertical_center(self):
         self.table.setCellText(1, 1, "x")
         self.table.setCellVerticalAlign(1, 1, "center")
@@ -239,7 +247,7 @@ class CalcTest(helpers.DocumentTestCase):
         # MM is a month in a date and minutes in a time
         self.assertEqual(re.findall(r"<number:(\w+) ", styles[0]),
                          ["month", "day", "year", "hours", "minutes"])
-        self.assertIn('<number:text>Month</number:text><number:text> </number:text>'
+        self.assertIn('<number:text>Month </number:text>'
                       '<number:month number:style="long" number:textual="true"/>', styles[1])
 
     def test_dates_without_time_are_shown_without_time(self):
@@ -473,6 +481,13 @@ class WriterTest(helpers.DocumentTestCase):
         self.assertRegex(content, r'style:name="T1" style:family="text"><style:text-properties fo:font-weight="normal"')
         self.assertRegex(content, r'style:name="T2" style:family="text"><style:text-properties '
                                   r'fo:font-style="normal"[^>]*style:text-underline-style="none"/>')
+
+    def test_tables_without_rows_are_left_out(self):
+        doc = ooolib.Writer()
+        table = doc.content.addTable(columns=2)
+        self.assertNotIn("<table:table ", doc.content.toString())
+        table.addRow(["a", "b"])
+        self.assertIn("<table:table ", doc.content.toString())
 
     def test_rejected_rows_are_not_added(self):
         doc = ooolib.Writer()

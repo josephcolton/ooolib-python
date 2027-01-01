@@ -299,7 +299,7 @@ class Content:
         # Build the table element and its columns
         self.tableCount += 1
         tableName = "Table%d" % self.tableCount
-        tableElement = self.officeText.addChild(ooolibXML.Element("table:table"))
+        tableElement = self.officeText.addChild(TableElement("table:table"))
         tableElement.setAttribute("table:name", tableName)
         tableElement.setAttribute("table:style-name",
                                   self.automaticStylesInstance.getTableStyle(sum(widths), str(align).lower(),
@@ -367,6 +367,14 @@ class Content:
 #########
 # Table #
 #########
+class TableElement(ooolibXML.Element):
+    """A table:table element, left out of the file until the table has rows."""
+    hasRows = False
+
+    def toString(self, indent=False, level=0):
+        if not self.hasRows: return ""
+        return ooolibXML.Element.toString(self, indent, level)
+
 class Table:
     """A table in a Writer document, returned by Content.addTable()."""
     def __init__(self, content, element, columns, border, padding):
@@ -440,6 +448,7 @@ class Table:
                 row.addChild(ooolibXML.Element("table:covered-table-cell"))
         # Add the row once every cell is known to be usable
         parent.addChild(row)
+        self.element.hasRows = True
         self.rowCount += 1
         if not header: self.bodyRowCount += 1
         return row

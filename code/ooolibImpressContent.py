@@ -37,11 +37,6 @@ class Content:
         self.automaticStylesInstance = AutomaticStyles(self.global_object, self.automaticStyles)
         self.global_object.setGlobalObjects("impAutoStyles", self.automaticStylesInstance)
         self.global_object.setGlobalObjects("drawAutoStyles", self.automaticStylesInstance)
-        # Create the two fixed frame styles used for title and content frames
-        self._titleFrameStyle = self.automaticStylesInstance.createFrameStyle()
-        self._contentFrameStyle = self.automaticStylesInstance.createFrameStyle()
-        self.global_object.setGlobalString("impTitleFrameStyle", self._titleFrameStyle)
-        self.global_object.setGlobalString("impContentFrameStyle", self._contentFrameStyle)
         # Title and content areas for 10in x 7.5in slides (Styles.setPageSize changes them)
         self.global_object.setGlobalObjects("impPlaceholders", {
             "title": ("0.6in", "0.3in", "8.8in", "1.2in"),
@@ -121,24 +116,11 @@ class Content:
 # Automatic Styles   #
 ######################
 class AutomaticStyles(ooolibDrawContent.AutomaticStyles):
-    """Draw's shape and paragraph styles, plus slide frame and background styles."""
+    """Draw's shape and paragraph styles, plus slide background styles."""
     def __init__(self, global_object, automaticStyles):
         ooolibDrawContent.AutomaticStyles.__init__(self, global_object, automaticStyles)
-        self.global_object.setGlobalInt("impStyleFrame", 1)
         # dp1 is the default drawing-page style in styles.xml, so backgrounds start at dp2
         self.global_object.setGlobalInt("impStylePage", 2)
-
-    def createFrameStyle(self):
-        """Create a graphic style for presentation frames (no fill, no stroke)."""
-        frameNum = self.global_object.incrementGlobalInt("impStyleFrame")
-        frameName = "fr%d" % frameNum
-        style = self.officeAutomaticStyles.addChild(ooolibXML.Element("style:style"))
-        style.setAttribute("style:name", frameName)
-        style.setAttribute("style:family", "graphic")
-        graphicProp = style.addChild(ooolibXML.Element("style:graphic-properties"))
-        graphicProp.setAttribute("draw:fill", "none")
-        graphicProp.setAttribute("draw:stroke", "none")
-        return frameName
 
     def getDrawingPageStyle(self, bgcolor):
         """Return (creating if needed) an automatic drawing-page style for a background color."""
@@ -222,8 +204,6 @@ class ContentSlide(ooolibDrawContent.ShapeContainer):
 
     def slideObject(self):
         """Build and return the draw:page XML element for this slide."""
-        titleFrameStyle = self.global_object.getGlobalString("impTitleFrameStyle")
-        contentFrameStyle = self.global_object.getGlobalString("impContentFrameStyle")
         placeholders = self.global_object.getGlobalObjects("impPlaceholders")
 
         # Resolve drawing-page style
@@ -242,7 +222,6 @@ class ContentSlide(ooolibDrawContent.ShapeContainer):
             titleFrame = page.addChild(ooolibXML.Element("draw:frame"))
             titleFrame.setAttribute("presentation:class", "title")
             titleFrame.setAttribute("draw:layer", "layout")
-            titleFrame.setAttribute("draw:style-name", titleFrameStyle)
             titleFrame.setAttribute("presentation:style-name", "Default-title")
             self.setPlaceholderPosition(titleFrame, placeholders["title"])
             titleTextBox = titleFrame.addChild(ooolibXML.Element("draw:text-box"))
@@ -255,7 +234,6 @@ class ContentSlide(ooolibDrawContent.ShapeContainer):
             contentFrame = page.addChild(ooolibXML.Element("draw:frame"))
             contentFrame.setAttribute("presentation:class", "subtitle")
             contentFrame.setAttribute("draw:layer", "layout")
-            contentFrame.setAttribute("draw:style-name", contentFrameStyle)
             contentFrame.setAttribute("presentation:style-name", "Default-subtitle")
             self.setPlaceholderPosition(contentFrame, placeholders["content"])
             contentTextBox = contentFrame.addChild(ooolibXML.Element("draw:text-box"))

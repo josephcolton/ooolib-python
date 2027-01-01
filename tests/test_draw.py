@@ -377,6 +377,12 @@ class ConnectorPageTest(helpers.DocumentTestCase):
         self.assertRaises(ValueError, first.addConnector, inside, other)
         self.assertEqual(len(second.getShapes()), 1)
 
+    def test_connectors_have_a_view_box(self):
+        page = ooolib.Draw().content.activePage
+        box, other = page.addRectangle(1, 1, 1, 1), page.addRectangle(4, 3, 1, 1)
+        page.addConnector(box, other, startside="right", endside="left")
+        self.assertIn('svg:viewBox="0 0 2000 2000"', page.pageObject().toString())
+
 
 class LengthTest(helpers.DocumentTestCase):
     def test_lengths_without_units(self):

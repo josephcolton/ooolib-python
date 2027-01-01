@@ -85,7 +85,12 @@ def parseDatePattern(pattern):
                 raise ValueError("Unknown code %r in date format %r" % (code, pattern))
             parts.append([code, None])
         else:
-            parts.append([None, plain if quoted is None else quoted])
+            text = plain if quoted is None else quoted
+            # The file format allows one piece of text between codes
+            if parts and parts[-1][0] is None:
+                parts[-1][1] += text
+            else:
+                parts.append([None, text])
         position = match.end()
     # M and MM are minutes next to hours or seconds, and months everywhere else
     codes = [part for part in parts if part[0] is not None]

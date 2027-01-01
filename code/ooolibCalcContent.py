@@ -376,6 +376,10 @@ class AutomaticStyles:
             if (halign == "right"): halign = "end"
             styleObjectParaProp.setAttribute("fo:text-align", halign)
             styleObjectParaProp.setAttribute("fo:margin-left", "0in")
+        # The file format needs the properties in this order
+        if styleObject.children != None:
+            order = ["style:table-cell-properties", "style:paragraph-properties", "style:text-properties"]
+            styleObject.children.sort(key=lambda child: order.index(child.getElementName()))
         # Save style object
         self.styleObjects[cellName] = styleObject
         # Return style name

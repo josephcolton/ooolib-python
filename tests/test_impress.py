@@ -160,5 +160,14 @@ class SlideShapesTest(ImpressTestCase):
         self.assertEqual(self.readBack().getText(), "Title\nIn a shape")
 
 
+class FrameStyleTest(helpers.DocumentTestCase):
+    def test_frames_have_one_style(self):
+        doc = ooolib.Impress()
+        doc.content.activeSlide.setTitle("Title")
+        for frame in re.findall(r"<draw:frame [^>]*>", doc.content.toString()):
+            self.assertIn("presentation:style-name=", frame)
+            self.assertNotIn("draw:style-name=", frame)
+
+
 if __name__ == "__main__":
     unittest.main()
