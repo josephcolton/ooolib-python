@@ -1,0 +1,30 @@
+# Changelog
+
+## 1.1.0 - 2027-01-01
+
+ooolib-python now creates Writer, Impress, and Draw documents as well as Calc spreadsheets, and can read information from existing ODF files.
+
+### Added
+
+- **Writer** text documents (ODT): headings, paragraphs, mixed formatting, bulleted and numbered lists, tables, font selection, and page breaks
+- **Impress** presentations (ODP): slides, slide layouts, page size, backgrounds, and every Draw shape
+- **Draw** drawings (ODG): rectangles, ellipses, polygons, lines, arrows, dashes, text boxes, rotation, groups, connectors that stay attached to shapes, and PNG, JPEG, GIF, BMP, and SVG images
+- `ooolib.openDocument()` reads metadata, text, pages, shapes, connections, and images from ODF files
+- Numeric coordinates with a choice of units in Draw and Impress
+- Automated tests, including checks with LibreOffice when it is installed
+
+### Fixed
+
+- Special characters in text, names, metadata, and formulas are escaped
+- Tabs, line breaks, and repeated spaces in text are kept
+- Characters that XML does not allow are removed instead of producing a file that will not open
+- Formatting on empty Calc cells is no longer lost
+- Exporting large spreadsheets is much faster
+
+### Changed
+
+- `setCellFloat()` raises `ValueError` for values that are not finite numbers (they used to be shown as 0), and stores `True` and `False` as 1 and 0
+
+## 1.0.0 - 2022-12-29
+
+Complete rewrite for Python 3, creating Calc spreadsheets (ODS).
