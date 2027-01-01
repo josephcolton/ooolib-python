@@ -402,6 +402,7 @@ class ShapeContainer:
     def __init__(self, global_object):
         self.global_object = global_object
         self.shapes = []
+        self.parent = None # The page or group that holds a group
         self.automaticStylesInstance = self.global_object.getGlobalObjects("drawAutoStyles")
 
     def escapeText(self, text):
@@ -409,7 +410,7 @@ class ShapeContainer:
 
     def length(self, value):
         """Convert numbers to lengths in the document unit; strings are kept as given."""
-        return ooolibUnits.formatLength(value, self.global_object.getGlobalString("drawUnit", "in"))
+        return ooolibUnits.checkLength(value, self.global_object.getGlobalString("drawUnit", "in"))
 
     ##########
     # Shapes #
@@ -438,7 +439,9 @@ class ShapeContainer:
 
     def addGroup(self, name=None):
         """Add a group. Shapes added to the group move and select together in LibreOffice."""
-        return self.addShape(ContentGroup(self.global_object, name))
+        group = ContentGroup(self.global_object, name)
+        group.parent = self
+        return self.addShape(group)
 
     def addRectangle(self, x, y, width, height, fillcolor=None, strokecolor=None, strokewidth="0.02in",
                      name=None, text=None, bold=False, italic=False, underline=False,
@@ -559,6 +562,11 @@ class ShapeContainer:
                 raise ValueError("No shape named %r" % (name,))
         if shape.type not in ("rect", "ellipse", "polygon", "textbox", "image"):
             raise ValueError("Connectors can only attach to rectangles, ellipses, polygons, text boxes, and images")
+        # Groups can connect to shapes elsewhere on their page
+        page = self
+        while page.parent is not None: page = page.parent
+        if not any(other is shape for other in page.iterShapes()):
+            raise ValueError("Connectors can only join shapes on the same page")
         return shape
 
     def addImage(self, image, x, y, width=None, height=None, name=None, rotation=None,

@@ -407,12 +407,10 @@ class Table:
             parent = self.headerElement
         else:
             parent = self.element
-            self.bodyRowCount += 1
         span = sum(self.cellSpan(cell) for cell in cells)
         if span > self.columns:
             raise ValueError("Row has %d cells but the table has %d columns" % (span, self.columns))
-        self.rowCount += 1
-        row = parent.addChild(ooolibXML.Element("table:table-row"))
+        row = ooolibXML.Element("table:table-row")
         styles = self.content.automaticStylesInstance
         column = 0
         for cell in list(cells) + [""] * (self.columns - span):
@@ -432,7 +430,7 @@ class Table:
             # column and the top border in the first row, so shared borders are not doubled
             cellElement.setAttribute("table:style-name", styles.getCellStyle(
                 self.border, self.padding, cellData.get("background"), cellData.get("valign"),
-                left=column == 0, top=self.rowCount == 1))
+                left=column == 0, top=self.rowCount == 0))
             column += colspan
             cellElement.setAttribute("office:value-type", "string")
             if colspan > 1:
@@ -440,6 +438,10 @@ class Table:
             self.content.createParagraph(cellElement, text, self.content.paragraphData(**cellData))
             for _ in range(colspan - 1):
                 row.addChild(ooolibXML.Element("table:covered-table-cell"))
+        # Add the row once every cell is known to be usable
+        parent.addChild(row)
+        self.rowCount += 1
+        if not header: self.bodyRowCount += 1
         return row
 
 
@@ -524,8 +526,11 @@ class AutomaticStyles:
         return self.styleObjects[index]
 
     def getTextStyle(self, textData=None):
-        """Return the automatic text style name for a run, or None for plain text."""
-        if not self.hasData(textData, TEXT_KEYS):
+        """Return the automatic text style name for a run, or None for plain text.
+
+        bold, italic, and underline set to False turn off the paragraph's formatting."""
+        turnedOff = [name for name in ("bold", "italic", "underline") if self.extractData(textData, name) is False]
+        if not turnedOff and not self.hasData(textData, TEXT_KEYS):
             return None
         index = ("text",) + tuple(self.extractData(textData, name) for name in TEXT_KEYS)
         if index not in self.styleObjects:
@@ -534,7 +539,7 @@ class AutomaticStyles:
             styleObject = self.officeAutomaticStyles.addChild(ooolibXML.Element("style:style"))
             styleObject.setAttribute("style:name", textName)
             styleObject.setAttribute("style:family", "text")
-            self.addTextProperties(styleObject, textData)
+            self.addTextProperties(styleObject, textData, turnedOff)
             self.styleObjects[index] = textName
         return self.styleObjects[index]
 
@@ -675,9 +680,10 @@ class AutomaticStyles:
         self.addTextProperties(styleObject, paraData)
         return paraName
 
-    def addTextProperties(self, styleObject, data):
-        """Add a style:text-properties child when any text formatting is requested."""
-        if not self.hasData(data, TEXT_KEYS): return
+    def addTextProperties(self, styleObject, data, turnedOff=()):
+        """Add a style:text-properties child when any text formatting is requested.
+        turnedOff lists the formatting of the surrounding paragraph to remove."""
+        if not turnedOff and not self.hasData(data, TEXT_KEYS): return
         textProp = styleObject.addChild(ooolibXML.Element("style:text-properties"))
         if self.extractData(data, "bold"):
             textProp.setAttribute("fo:font-weight", "bold")
@@ -691,6 +697,16 @@ class AutomaticStyles:
             textProp.setAttribute("style:text-underline-style", "solid")
             textProp.setAttribute("style:text-underline-width", "auto")
             textProp.setAttribute("style:text-underline-color", "font-color")
+        if "bold" in turnedOff:
+            textProp.setAttribute("fo:font-weight", "normal")
+            textProp.setAttribute("style:font-weight-asian", "normal")
+            textProp.setAttribute("style:font-weight-complex", "normal")
+        if "italic" in turnedOff:
+            textProp.setAttribute("fo:font-style", "normal")
+            textProp.setAttribute("style:font-style-asian", "normal")
+            textProp.setAttribute("style:font-style-complex", "normal")
+        if "underline" in turnedOff:
+            textProp.setAttribute("style:text-underline-style", "none")
         fontsize = ooolibUnits.formatLength(self.extractData(data, "fontsize"), "pt")
         if fontsize is not None:
             textProp.setAttribute("fo:font-size", fontsize)

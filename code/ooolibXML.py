@@ -19,7 +19,8 @@ INVALID_XML_CHARS = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\u
 def escapeText(text):
     """Escape a value for use as XML element text.
 
-    Characters that XML does not allow are removed."""
+    Characters that XML does not allow are removed. None becomes empty text."""
+    if text is None: return ""
     text = INVALID_XML_CHARS.sub("", str(text))
     text = text.replace("&", "&amp;")
     text = text.replace("<", "&lt;")
@@ -38,6 +39,7 @@ def escapeParagraphText(text):
 
     ODF collapses whitespace inside paragraphs, so tabs, line breaks, and
     runs of spaces are converted to text:tab, text:line-break, and text:s."""
+    if text is None: return ""
     text = str(text).replace("\r\n", "\n").replace("\r", "\n")
     parts = []
     for segment in re.split(r"([\t\n])", text):

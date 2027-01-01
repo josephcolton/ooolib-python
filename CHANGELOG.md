@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Draw and Impress sizes given as strings without a unit, such as `"2"`, use the document unit instead of making the shape disappear
+- `setCellVerticalAlign()` accepts `"center"`, which used to put the text at the bottom of the cell
+- `bold`, `italic`, and `underline` set to `False` in a Writer run turn off the formatting of its paragraph
+- SVG images that start with a byte order mark, a comment, or a doctype are recognized
+- A Writer table row that is rejected is no longer partly added to the table
+- `getPoints()` reads shapes from programs that separate view box values with commas
+- `None` is written as blank text instead of the word "None"
+
+### Changed
+
+- Calc rows and columns below 1 raise `ValueError` (they used to be left out of the file without a warning)
+- Draw and Impress sizes that are not lengths, such as `"wide"`, raise `ValueError`
+- Connectors between shapes on different pages or slides raise `ValueError`, since they can not be stored in the file
+- Damaged images, and images with no width or height, raise `ValueError` with a clear message
+
 ## 1.1.2 - 2027-01-01
 
 ### Fixed

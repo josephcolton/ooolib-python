@@ -50,7 +50,8 @@ class AllDocumentsTest(helpers.DocumentTestCase):
     def test_failed_export_keeps_existing_file(self):
         doc = ooolib.Draw()
         filename = self.export(doc, "keep.odg")
-        doc.content.activePage.addRectangle("wide", 1, 1, 1, rotation=10)
+        doc.content.activePage.addRectangle(1, 1, 1, 1).data["width"] = "wide"
+        doc.content.activePage.getShapes()[0].setRotation(10)
         self.assertRaises(ValueError, doc.export, filename)
         self.assertValidODF(filename)
 
@@ -62,6 +63,23 @@ class AllDocumentsTest(helpers.DocumentTestCase):
         self.assertEqual(calc.content.addTable().getTableName(), "Sheet3")
         self.assertEqual(draw.content.addPage().getPageName(), "page3")
         self.assertEqual(impress.content.addSlide().getSlideName(), "Slide3")
+
+    def test_none_is_blank(self):
+        calc, writer, impress, draw = ooolib.Calc(), ooolib.Writer(), ooolib.Impress(), ooolib.Draw()
+        calc.content.activeTable.setCellText(1, 1, None)
+        writer.content.addHeading(None)
+        writer.content.addParagraph(None)
+        writer.content.addParagraph([None, (None, {"bold": True})])
+        impress.content.activeSlide.setTitle(None)
+        impress.content.activeSlide.addContent(None)
+        draw.content.activePage.addTextBox(1, 1, 1, 1, None)
+        for doc in (calc, writer, impress, draw):
+            doc.meta.setTitle(None)
+            doc.meta.addKeyword(None)
+            filename = self.export(doc, "none.odf")
+            self.assertNotIn("None", self.readZipString(filename, "content.xml"))
+            info = ooolib.openDocument(filename)
+            self.assertEqual((info.meta["title"], info.meta["keywords"]), (None, []))
 
     def test_metadata_with_special_characters(self):
         for documentClass, extension, documentType in DOCUMENT_TYPES:
@@ -125,6 +143,18 @@ class CalcTest(helpers.DocumentTestCase):
         content = self.exportContent("sizes.ods")
         for attribute in ('style:column-width="2.5in"', 'style:row-height="1in"', 'fo:font-size="14pt"'):
             self.assertIn(attribute, content)
+
+    def test_rows_and_columns_start_at_one(self):
+        for row, col in ((0, 1), (1, 0), (-1, 1)):
+            self.assertRaises(ValueError, self.table.setCellText, row, col, "x")
+            self.assertRaises(ValueError, self.table.setCellBold, row, col)
+        self.assertRaises(ValueError, self.table.setColumnWidth, 0, "1in")
+        self.assertRaises(ValueError, self.table.setRowHeight, 0, "1in")
+
+    def test_vertical_center(self):
+        self.table.setCellText(1, 1, "x")
+        self.table.setCellVerticalAlign(1, 1, "center")
+        self.assertIn('style:vertical-align="middle"', self.exportContent("center.ods"))
 
     def test_style_names_are_encoded(self):
         self.table.setCellText(1, 1, "x")
@@ -434,6 +464,23 @@ class WriterTest(helpers.DocumentTestCase):
                           'fo:margin-bottom="0.2in"', 'fo:padding="0.05in"'):
             self.assertIn(attribute, content)
         self.assertIn('fo:font-size="11pt"', self.readZipString(filename, "styles.xml"))
+
+    def test_runs_turn_formatting_off(self):
+        doc = ooolib.Writer()
+        doc.content.addParagraph(["a", ("b", {"bold": False}), ("c", {"italic": False, "underline": False})],
+                                 bold=True, italic=True, underline=True)
+        content = doc.content.toString()
+        self.assertRegex(content, r'style:name="T1" style:family="text"><style:text-properties fo:font-weight="normal"')
+        self.assertRegex(content, r'style:name="T2" style:family="text"><style:text-properties '
+                                  r'fo:font-style="normal"[^>]*style:text-underline-style="none"/>')
+
+    def test_rejected_rows_are_not_added(self):
+        doc = ooolib.Writer()
+        table = doc.content.addTable(columns=2)
+        self.assertRaises(ValueError, table.addRow, ["a", "b", "c"])
+        self.assertRaises(TypeError, table.addRow, ["a", {"text": "b", "colour": "red"}])
+        table.addRow(["Name", "Qty"], header=True) # Still allowed: there are no other rows
+        self.assertEqual(doc.content.toString().count("<table:table-row"), 1)
 
     def test_reading_comments_notes_and_text_boxes(self):
         doc = ooolib.Writer()

@@ -55,6 +55,7 @@ class Meta:
         self.metaData["description"].setText(ooolibXML.escapeText(description))
 
     def addKeyword(self, keyword):
+        if keyword is None: return
         for keywordObject in self.metaData["keywords"]:
             if (keywordObject.getText() == ooolibXML.escapeText(keyword)): return
         keywordObject = self.officeMeta.addChild(ooolibXML.Element("meta:keyword"))

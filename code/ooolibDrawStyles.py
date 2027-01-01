@@ -148,8 +148,8 @@ class Styles:
 
         orientation is 'landscape' or 'portrait'; by default it is worked out from the size."""
         unit = self.global_object.getGlobalString("drawUnit", "in")
-        width = ooolibUnits.formatLength(width, unit)
-        height = ooolibUnits.formatLength(height, unit)
+        width = ooolibUnits.checkLength(width, unit)
+        height = ooolibUnits.checkLength(height, unit)
         if orientation is None:
             widthIn = ooolibUnits.convertLength(width, "in")
             heightIn = ooolibUnits.convertLength(height, "in")
@@ -168,10 +168,9 @@ class Styles:
         Numbers use the document unit (see Content.setUnit)."""
         unit = self.global_object.getGlobalString("drawUnit", "in")
         sides = (("top", top), ("bottom", bottom), ("left", left), ("right", right))
-        for side, value in sides:
-            if value is None: value = margin
-            if value is None: continue
-            self.pageLayoutProp.setAttribute("fo:margin-%s" % side, ooolibUnits.formatLength(value, unit))
+        lengths = [(side, ooolibUnits.checkLength(margin if value is None else value, unit)) for side, value in sides]
+        for side, length in lengths:
+            if length is not None: self.pageLayoutProp.setAttribute("fo:margin-%s" % side, length)
 
     def getPageSize(self):
         """Return (width, height) as strings, e.g. ('10in', '7.5in')."""

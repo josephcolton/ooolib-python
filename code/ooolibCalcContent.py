@@ -456,6 +456,11 @@ class ContentTable:
         # Return created style
         return tableStyleName
 
+    def checkPosition(self, row=1, col=1):
+        """Raise ValueError for rows and columns before the first one, which is 1."""
+        if row < 1 or col < 1:
+            raise ValueError("Rows and columns start at 1, not row %r, column %r" % (row, col))
+
     def updateMaximums(self, row, col):
         # Update maximums
         if (row > self.rowCount): self.rowCount = row
@@ -467,6 +472,7 @@ class ContentTable:
     # Table Column Management #
     ###########################
     def setColumnWidth(self, col, width):
+        self.checkPosition(col=col)
         # Create style
         index = ("column", col)
         if not index in self.tableStyles:
@@ -491,6 +497,7 @@ class ContentTable:
     # Table Row Management #
     ########################
     def setRowHeight(self, row, height):
+        self.checkPosition(row=row)
         # Create style
         index = ("row", row)
         if not index in self.tableStyles:
@@ -529,6 +536,7 @@ class ContentTable:
     #########################
     def __updateCellStyleValue(self, row, col, name, value=None):
         """__updateCellStyleValue - Add/Remove/Update cell style"""
+        self.checkPosition(row, col)
         # Make sure cell style exists
         index = ("cell", row, col)
         if not index in self.tableStyles:
@@ -610,6 +618,7 @@ class ContentTable:
 
     # Text Alignment
     def setCellVerticalAlign(self, row, col, value=None):
+        if value == "center": value = "middle" # The file format's name for it
         self.__updateCellStyleValue(row, col, "valign", value)
 
     def setCellHorizontalAlign(self, row, col, value=None):
@@ -677,6 +686,7 @@ class ContentTable:
 
     # Cell Data
     def createCellCount(self, row, col):
+        self.checkPosition(row, col)
         tableIndex = (row, col)
         if not tableIndex in self.tableData:
             self.cellCount += 1

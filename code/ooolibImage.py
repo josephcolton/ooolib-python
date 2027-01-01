@@ -7,6 +7,7 @@
 #################################################################################
 
 # Import python modules
+import re
 import struct
 import sys
 import xml.etree.ElementTree as ElementTree
@@ -29,11 +30,26 @@ FORMATS = {
     "svg": ("image/svg+xml", "svg"),
 }
 
+UNSUPPORTED = "Unsupported image format (expected PNG, JPEG, GIF, BMP, or SVG)"
+
 def readImageInfo(data):
     """Return information about an image from its bytes:
     {"format", "mediaType", "extension", "pixelWidth", "pixelHeight", "dpiX", "dpiY"}.
 
-    Raises ValueError for formats that are not supported (PNG, JPEG, GIF, BMP, and SVG are)."""
+    Raises ValueError for formats that are not supported (PNG, JPEG, GIF, BMP, and SVG are)
+    and for damaged images."""
+    try:
+        info = readFormat(data)
+    except (struct.error, IndexError, ElementTree.ParseError) as error:
+        raise ValueError("Unable to read the image, it may be damaged: %s" % error) from None
+    if info["pixelWidth"] <= 0 or info["pixelHeight"] <= 0:
+        raise ValueError("The image has no width or height")
+    info["mediaType"], info["extension"] = FORMATS[info["format"]]
+    info.setdefault("dpiX", DEFAULT_DPI)
+    info.setdefault("dpiY", DEFAULT_DPI)
+    return info
+
+def readFormat(data):
     if data[:8] == b"\x89PNG\r\n\x1a\n":
         info = readPNG(data)
     elif data[:3] == b"\xff\xd8\xff":
@@ -46,10 +62,7 @@ def readImageInfo(data):
     elif looksLikeSVG(data):
         info = readSVG(data)
     else:
-        raise ValueError("Unsupported image format (expected PNG, JPEG, GIF, BMP, or SVG)")
-    info["mediaType"], info["extension"] = FORMATS[info["format"]]
-    info.setdefault("dpiX", DEFAULT_DPI)
-    info.setdefault("dpiY", DEFAULT_DPI)
+        raise ValueError(UNSUPPORTED)
     return info
 
 def getImageSize(info, unit="in"):
@@ -113,11 +126,14 @@ def readBMP(data):
     return info
 
 def looksLikeSVG(data):
-    start = data[:1024].lstrip().lower()
-    return start.startswith(b"<svg") or (start.startswith(b"<?xml") and b"<svg" in data[:4096].lower())
+    # SVG files may start with a byte order mark, an XML declaration, comments, or a doctype
+    if data[:3] == b"\xef\xbb\xbf": data = data[3:]
+    start = data[:16384].lstrip()
+    return start.startswith(b"<") and re.search(br"<(\w+:)?svg[\s>/]", start) is not None
 
 def readSVG(data):
     root = ElementTree.fromstring(data)
+    if root.tag.split("}")[-1] != "svg": raise ValueError(UNSUPPORTED)
     width, height = root.get("width"), root.get("height")
     viewBox = (root.get("viewBox") or "").replace(",", " ").split()
     # SVG sizes without units are CSS pixels (96 per inch)

@@ -305,7 +305,7 @@ class Shape:
         For rotated shapes these are the points before rotation."""
         if self.points is None or self.viewBox is None: return None
         bounds = self.getBounds(unit)
-        viewBox = [float(value) for value in self.viewBox.split()]
+        viewBox = [float(value) for value in self.viewBox.replace(",", " ").split()]
         if bounds is None or len(viewBox) != 4: return None
         x, y, width, height = bounds
         scaleX = width / viewBox[2] if viewBox[2] else 0

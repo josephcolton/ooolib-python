@@ -362,5 +362,45 @@ class ReaderTest(DrawTestCase):
         self.assertEqual(data["pages"][0]["shapes"][0]["name"], "Tri")
 
 
+class ConnectorPageTest(helpers.DocumentTestCase):
+    def test_connectors_stay_on_one_page(self):
+        doc = ooolib.Draw()
+        first = doc.content.activePage
+        box = first.addRectangle(1, 1, 1, 1)
+        group = first.addGroup().addGroup()
+        inside = group.addRectangle(3, 1, 1, 1)
+        first.addConnector(box, inside)
+        group.addConnector(inside, box) # A group may connect to shapes outside it
+        second = doc.content.addPage()
+        other = second.addRectangle(1, 1, 1, 1)
+        self.assertRaises(ValueError, second.addConnector, box, other)
+        self.assertRaises(ValueError, first.addConnector, inside, other)
+        self.assertEqual(len(second.getShapes()), 1)
+
+
+class LengthTest(helpers.DocumentTestCase):
+    def test_lengths_without_units(self):
+        doc = ooolib.Draw()
+        doc.content.setUnit("cm")
+        doc.content.activePage.addRectangle("1", "2", "3", "4")
+        self.assertIn('svg:width="3cm" svg:height="4cm" svg:x="1cm" svg:y="2cm"', doc.content.toString())
+
+    def test_invalid_lengths(self):
+        doc = ooolib.Draw()
+        self.assertRaises(ValueError, doc.content.activePage.addRectangle, 1, 1, "wide", 1)
+        self.assertRaises(ValueError, doc.content.activePage.addLine, 1, 1, 2, 2, strokewidth="thick")
+        self.assertRaises(ValueError, doc.styles.setPageSize, "wide", "5in")
+        self.assertRaises(ValueError, doc.styles.setPageMargins, "1in", left="wide")
+        self.assertEqual(doc.styles.getPageSize(), ("10in", "7.5in"))
+
+    def test_reading_view_box_with_commas(self):
+        doc = ooolib.Draw()
+        doc.content.activePage.addPolygon([(1, 1), (3, 1), (2, 3)], name="Triangle")
+        shape = ooolib.openDocument(self.export(doc, "commas.odg")).pages[0].getShape("Triangle")
+        points = shape.getPoints()
+        shape.viewBox = shape.viewBox.replace(" ", ",")
+        self.assertEqual(shape.getPoints(), points)
+
+
 if __name__ == "__main__":
     unittest.main()

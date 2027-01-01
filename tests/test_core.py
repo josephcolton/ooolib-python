@@ -7,6 +7,7 @@
 """Tests for the XML, unit, and file helpers."""
 
 # Import python modules
+import decimal
 import struct
 import unittest
 
@@ -20,6 +21,10 @@ import ooolibXML
 class XMLEscapingTest(unittest.TestCase):
     def test_escapeText(self):
         self.assertEqual(ooolibXML.escapeText("Tom & <Jerry>"), "Tom &amp; &lt;Jerry&gt;")
+
+    def test_none_is_empty(self):
+        self.assertEqual(ooolibXML.escapeText(None), "")
+        self.assertEqual(ooolibXML.escapeParagraphText(None), "")
 
     def test_escapeAttribute(self):
         self.assertEqual(ooolibXML.escapeAttribute('R&D "Q3" \'x\''),
@@ -82,6 +87,8 @@ class UnitsTest(unittest.TestCase):
         self.assertEqual(ooolibUnits.formatLength(3, "mm"), "3mm")
         self.assertEqual(ooolibUnits.formatLength(1 / 3.0, "in"), "0.3333in")
         self.assertEqual(ooolibUnits.formatLength("30mm", "in"), "30mm")
+        self.assertEqual(ooolibUnits.formatLength("2.50", "cm"), "2.5cm")
+        self.assertEqual(ooolibUnits.formatLength(decimal.Decimal("1.5"), "in"), "1.5in")
         self.assertIsNone(ooolibUnits.formatLength(None, "in"))
         self.assertRaises(TypeError, ooolibUnits.formatLength, True, "in")
 
@@ -126,6 +133,25 @@ class ImageInfoTest(unittest.TestCase):
         width, height = ooolibImage.getImageSize(ooolibImage.readImageInfo(widthOnly), "mm")
         self.assertAlmostEqual(width, 40)
         self.assertAlmostEqual(height, 20)
+
+    def test_checkLength(self):
+        self.assertEqual(ooolibUnits.checkLength("30mm"), "30mm")
+        self.assertIsNone(ooolibUnits.checkLength(None))
+        self.assertRaises(ValueError, ooolibUnits.checkLength, "wide")
+
+    def test_svg_beginnings(self):
+        svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="1in" height="1in"/>'
+        for start in (b"\xef\xbb\xbf", b"<!-- Made by hand -->\n", b"<!DOCTYPE svg>\n",
+                      b'<?xml version="1.0"?><!-- ' + b"x" * 5000 + b" -->"):
+            with self.subTest(start[:20]):
+                self.assertEqual(ooolibImage.readImageInfo(start + svg)["format"], "svg")
+        self.assertRaises(ValueError, ooolibImage.readImageInfo, b"<html><body>" + svg + b"</body></html>")
+
+    def test_damaged_images(self):
+        for data in (helpers.makePNG(5, 5)[:10], b"GIF89a\x01", b"BM\x00", b'<svg width="1"',
+                     b'<svg width="0" height="0"/>', helpers.makePNG(0, 5)):
+            with self.subTest(data[:10]):
+                self.assertRaises(ValueError, ooolibImage.readImageInfo, data)
 
     def test_unsupported(self):
         self.assertRaises(ValueError, ooolibImage.readImageInfo, b"not an image")

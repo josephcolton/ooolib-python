@@ -59,14 +59,23 @@ def formatNumber(value):
 def formatLength(value, unit="in"):
     """Return an ODF length string.
 
-    Numbers are given the unit (2.5 -> '2.5in'). Strings are returned
-    unchanged ('30mm' stays '30mm'). None is returned as None."""
+    Numbers, and strings without a unit, are given the unit (2.5 -> '2.5in').
+    Other strings are returned unchanged ('30mm' stays '30mm'). None is returned as None."""
     if value is None: return None
     if isinstance(value, bool):
         raise TypeError("Length must be a number or string, not %r" % value)
     if isinstance(value, (int, float)):
         return formatNumber(value) + unit
+    parsed = parseLength(value)
+    if parsed is not None and parsed[1] == "": return formatNumber(parsed[0]) + unit
     return str(value)
+
+def checkLength(value, unit="in"):
+    """The same as formatLength, but raises ValueError for strings that are not lengths."""
+    length = formatLength(value, unit)
+    if length is not None and convertLength(length) is None:
+        raise ValueError("Invalid length: %r" % (value,))
+    return length
 
 
 ###################

@@ -74,6 +74,7 @@ class Meta:
         self.metaData["description"].setText(ooolibXML.escapeText(description))
 
     def addKeyword(self, keyword):
+        if keyword is None: return
         # See if the keyword already exists
         for keywordObject in self.metaData["keywords"]:
             if (keywordObject.getText() == ooolibXML.escapeText(keyword)): return
