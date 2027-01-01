@@ -25,6 +25,23 @@ class XMLEscapingTest(unittest.TestCase):
         self.assertEqual(ooolibXML.escapeAttribute('R&D "Q3" \'x\''),
                          "R&amp;D &quot;Q3&quot; &apos;x&apos;")
 
+    def test_invalid_characters_are_removed(self):
+        text = "a\x00b\x0bc\x1fd\ud800e\uffff"
+        self.assertEqual(ooolibXML.escapeText(text), "abcde")
+        self.assertEqual(ooolibXML.escapeAttribute(text), "abcde")
+        self.assertEqual(ooolibXML.escapeParagraphText(text + "\t\n"), "abcde<text:tab/><text:line-break/>")
+        # Other Unicode text is kept
+        self.assertEqual(ooolibXML.escapeText("\u00e9 \u4e2d \U0001f600"), "\u00e9 \u4e2d \U0001f600")
+
+    def test_toString_layouts(self):
+        parent = ooolibXML.Element("a")
+        parent.addChild(ooolibXML.Element("b", "text"))
+        parent.addChild(ooolibXML.Element("c")).addChild(ooolibXML.Element("d"))
+        self.assertEqual(parent.toString(), "<a><b>text</b><c><d/></c></a>")
+        self.assertEqual(parent.toString(indent=True), "<a>\n <b>text</b>\n <c>\n  <d/>\n </c>\n</a>\n")
+        parent.setText("mixed")
+        self.assertEqual(parent.toString(indent=True), "<a>mixed<b>text</b><c><d/></c></a>\n")
+
     def test_attributes_are_escaped(self):
         element = ooolibXML.Element("draw:page")
         element.setAttribute("draw:name", 'A & "B"')

@@ -8,6 +8,7 @@
 
 # Import python modules
 import datetime
+import decimal
 import re
 import unittest
 
@@ -86,6 +87,38 @@ class CalcTest(helpers.DocumentTestCase):
         self.assertIn('office:date-value="2026-01-02"', content)
         self.assertIn('office:date-value="2026-01-02T03:04:05"', content)
         self.assertNotIn("Date Error", content)
+
+    def test_control_characters(self):
+        self.table.setTableName("Sheet\x00 One")
+        self.table.setCellText(1, 1, "a\x0bb")
+        filename = self.export(self.doc, "control.ods")
+        self.assertEqual(ooolib.openDocument(filename).getText(), "ab")
+
+    def test_float_values(self):
+        values = [(5, "5"), (1.25, "1.25"), (decimal.Decimal("2.50"), "2.50"), ("42", "42"), (" 1.5 ", "1.5"),
+                  (True, "1"), (False, "0")]
+        for row, (value, expected) in enumerate(values, start=1):
+            self.table.setCellFloat(row, 1, value)
+        content = self.readZipString(self.export(self.doc, "floats.ods"), "content.xml")
+        self.assertEqual(re.findall(r'office:value="([^"]*)"', content), [expected for (value, expected) in values])
+
+    def test_invalid_floats(self):
+        for value in ("abc", "", None, float("nan"), float("inf"), decimal.Decimal("NaN"), 10 ** 400):
+            with self.subTest(str(value)[:10]):
+                self.assertRaises(ValueError, self.table.setCellFloat, 1, 1, value)
+        self.assertEqual(self.table.cellCount, 0)
+
+    def test_empty_cells_keep_formatting(self):
+        self.table.setCellText(1, 1, "x")
+        self.table.setCellBackgroundColor(1, 3, "#ff0000") # Right of the data
+        self.table.setCellStyle(4, 2, "Good")              # Below the data
+        content = self.readZipString(self.export(self.doc, "empty.ods"), "content.xml")
+        rows = re.findall(r"<table:table-row.*?</table:table-row>", content)
+        self.assertEqual(len(rows), 4)
+        styleName = re.search(r'<table:table-cell table:style-name="([^"]+)"/></table:table-row>', rows[0]).group(1)
+        self.assertRegex(content, r'<style:style style:name="%s"[^>]*><style:table-cell-properties '
+                                  r'fo:background-color="#ff0000"/>' % styleName)
+        self.assertIn('<table:table-cell table:style-name="Good"/>', rows[3])
 
     def test_formula_with_quotes(self):
         self.table.setCellFormulaCustom(1, 1, 'of:=IF(1>0;"yes";"no")')

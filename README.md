@@ -117,7 +117,7 @@ row, col = doc.content.activeTable.convertCellId2RowCol("B3") # → (3, 2)
 ### Setting Cell Values
 
 ```python
-# setCellFloat(row, col, value)
+# setCellFloat(row, col, value) - raises ValueError if value is not a number
 doc.content.activeTable.setCellFloat(1, 1, 42.5)
 
 # setCellText(row, col, text)
@@ -146,7 +146,7 @@ doc.content.activeTable.setCellFormulaCustom(6, 3, "of:=IF(([.A5]>[.A4]);[.A4];[
 
 ### Cell Formatting
 
-Style methods can be called before or after setting the cell value. All style methods are independent and can be combined freely.
+Style methods can be called before or after setting the cell value. All style methods are independent and can be combined freely. Empty cells can be formatted too.
 
 ```python
 # Text style

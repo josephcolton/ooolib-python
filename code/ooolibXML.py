@@ -12,9 +12,15 @@ import re
 #############################
 # ooolib-python XML Escaping #
 #############################
+# Characters XML 1.0 does not allow, even escaped: most control characters,
+# surrogates, and two noncharacters
+INVALID_XML_CHARS = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
 def escapeText(text):
-    """Escape a value for use as XML element text."""
-    text = str(text)
+    """Escape a value for use as XML element text.
+
+    Characters that XML does not allow are removed."""
+    text = INVALID_XML_CHARS.sub("", str(text))
     text = text.replace("&", "&amp;")
     text = text.replace("<", "&lt;")
     text = text.replace(">", "&gt;")
@@ -343,31 +349,30 @@ class Element:
         if (self.text == None): text = ""
         else: text = self.text
 
-        # Create XML string
-        xmlString = ""
+        # Create XML string (joined from parts so large documents stay fast)
+        parts = ["%s<%s%s" % (indentPre, self.name, attributeStr)]
         if (self.children == None):
             if (self.text == None):
                 # No children or text
-                xmlString += "%s<%s%s/>%s" % (indentPre, self.name, attributeStr, indentPost)
+                parts.append("/>%s" % indentPost)
             else:
                 # No children, but text
-                xmlString = "%s<%s%s>%s" % (indentPre, self.name, attributeStr, text)
-                xmlString += "</%s>%s" % (self.name, indentPost)
+                parts.append(">%s</%s>%s" % (text, self.name, indentPost))
         else:
             if (self.text == None):
                 # Children, but no text
-                xmlString = "%s<%s%s>%s" % (indentPre, self.name, attributeStr, indentPost)
+                parts.append(">%s" % indentPost)
                 for child in self.children:
-                    xmlString += child.toString(indent, level+1)
-                xmlString += "%s</%s>%s" % (indentPre, self.name, indentPost)
+                    parts.append(child.toString(indent, level+1))
+                parts.append("%s</%s>%s" % (indentPre, self.name, indentPost))
             else:
                 # Children and text (this is a mess)
-                xmlString = "%s<%s%s>%s" % (indentPre, self.name, attributeStr, text)
+                parts.append(">%s" % text)
                 for child in self.children:
-                    xmlString += child.toString(indent=False)
-                xmlString += "</%s>%s" % (self.name, indentPost)
+                    parts.append(child.toString(indent=False))
+                parts.append("</%s>%s" % (self.name, indentPost))
         # Return string
-        return xmlString
+        return "".join(parts)
 
 
 ###################

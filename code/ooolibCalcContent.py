@@ -9,6 +9,8 @@
 # Import python modules
 import os
 import datetime
+import decimal
+import math
 
 # Import ooolib-python modules
 import ooolibGlobal
@@ -505,6 +507,8 @@ class ContentTable:
             return
         # Must have a value
         self.tableStyles[index][name] = value
+        # Make sure the cell is written even if it stays empty
+        self.updateMaximums(row, col)
 
     def getCellStyle(self, row, col):
         index = ("cell", row, col)
@@ -615,7 +619,23 @@ class ContentTable:
         if not tableIndex in self.tableData:
             self.cellCount += 1
 
+    def sanitizeFloat(self, value):
+        """Return value as a number that can be stored in a cell, or raise ValueError."""
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("Cell value is not a number: %r" % (value,)) from None
+        if not math.isfinite(number):
+            raise ValueError("Cell value is not a finite number: %r" % (value,))
+        # Plain numbers are stored exactly as given
+        if isinstance(value, (int, float, decimal.Decimal)) and not isinstance(value, bool):
+            return value
+        # Booleans, numeric strings, and other number types
+        if number.is_integer() and abs(number) < 1e15: return int(number)
+        return number
+
     def setCellFloat(self, row, col, value):
+        value = self.sanitizeFloat(value) # Raises ValueError if not a number
         self.createCellCount(row, col) # Update cell count
         # Set table data
         tableIndex = (row, col)
@@ -693,7 +713,10 @@ class ContentTable:
                         cellValue = cellContents[1]
                         tableRow.addTableCellFormula(cellValue, cellStyleName)
                 else:
-                    tableRow.addChild(ooolibXML.Element("table:table-cell"))
+                    # Empty cells can still be formatted
+                    emptyCell = tableRow.addChild(ooolibXML.Element("table:table-cell"))
+                    cellStyleName = self.getCellStyle(row, col)
+                    if cellStyleName: emptyCell.setAttribute("table:style-name", cellStyleName)
         # Return completed table sheet
         return tableSheet
 

@@ -9,6 +9,7 @@ or when the OOOLIB_SKIP_LIBREOFFICE environment variable is set (these tests are
 
 # Import python modules
 import os
+import pathlib
 import re
 import shutil
 import subprocess
@@ -19,7 +20,18 @@ import zipfile
 import helpers
 import ooolib
 
-SOFFICE = shutil.which("soffice") or shutil.which("libreoffice")
+def findSoffice():
+    """Return the path of LibreOffice, or None. The Windows installer does not add it to PATH."""
+    found = shutil.which("soffice") or shutil.which("libreoffice")
+    if found: return found
+    for variable in ("ProgramFiles", "ProgramFiles(x86)"):
+        folder = os.environ.get(variable)
+        if folder:
+            found = os.path.join(folder, "LibreOffice", "program", "soffice.com")
+            if os.path.exists(found): return found
+    return None
+
+SOFFICE = findSoffice()
 
 @unittest.skipIf(SOFFICE is None, "LibreOffice (soffice) is not installed")
 @unittest.skipIf(os.environ.get("OOOLIB_SKIP_LIBREOFFICE"), "OOOLIB_SKIP_LIBREOFFICE is set")
@@ -27,7 +39,7 @@ class LibreOfficeTest(helpers.DocumentTestCase):
     def convert(self, filename, outputFormat):
         """Convert filename with LibreOffice and return the new file's path."""
         outputDir = self.path("converted")
-        profile = "file://" + self.path("profile")
+        profile = pathlib.Path(self.path("profile")).resolve().as_uri()
         subprocess.run([SOFFICE, "-env:UserInstallation=" + profile, "--headless",
                         "--convert-to", outputFormat, "--outdir", outputDir, filename],
                        capture_output=True, timeout=180)
